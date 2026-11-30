@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { revisionHeaders } from "@/features/blogs/article-revision";
 
 interface BlogContentEditorProps {
   blogId: string;
@@ -20,6 +21,7 @@ interface BlogContentEditorProps {
   title: string;
   status: "draft" | "published";
   initialContent: string;
+  initialRevision: number;
 }
 
 export function BlogContentEditor({
@@ -28,8 +30,10 @@ export function BlogContentEditor({
   title,
   status,
   initialContent,
+  initialRevision,
 }: BlogContentEditorProps) {
   const router = useRouter();
+  const [revision, setRevision] = useState(initialRevision);
   const [content, setContent] = useState(initialContent);
   const [savedContent, setSavedContent] = useState(initialContent);
   const [isSaving, setIsSaving] = useState(false);
@@ -51,13 +55,14 @@ export function BlogContentEditor({
     try {
       const res = await fetch(`/api/admin/blogs/${blogId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...revisionHeaders(revision) },
         body: JSON.stringify({ content }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || "Failed to save content.");
       }
+      setRevision(data.blog.revision);
       setSavedContent(content);
       toast.success("Content saved successfully.");
       if (refresh) router.refresh();

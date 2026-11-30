@@ -17,6 +17,8 @@ export interface IBlog extends Document {
   status: "draft" | "published";
   author: IBlogAuthor;
   coAuthors: IBlogAuthor[];
+  revision: number;
+  engagementVersion?: number;
   likesCount: number;
   commentsCount: number;
   createdAt: Date;
@@ -49,6 +51,8 @@ const BlogSchema = new Schema<IBlog>(
     },
     author: { type: AuthorSubSchema, required: true },
     coAuthors: { type: [AuthorSubSchema], default: [] },
+    engagementVersion: { type: Number, select: false },
+    revision: { type: Number, default: 0, min: 0 },
     likesCount: { type: Number, default: 0 },
     commentsCount: { type: Number, default: 0 },
   },

@@ -18,6 +18,7 @@ import {
 import { splitArticleContent } from "@/features/blogs/split-article-content";
 import { UnsavedChangesDialog, useUnsavedChanges } from "@/features/admin/unsaved-changes";
 import { toast } from "sonner";
+import { revisionHeaders } from "@/features/blogs/article-revision";
 
 interface CoAuthor {
   id: string;
@@ -27,6 +28,7 @@ interface CoAuthor {
 
 export interface BlogEditorData {
   _id: string;
+  revision: number;
   title: string;
   slug: string;
   excerpt: string;
@@ -120,6 +122,7 @@ export function BlogEditorForm({
     coverImage: initialData?.coverImage ?? "",
   }));
   const [savedFields, setSavedFields] = useState(fields);
+  const [revision, setRevision] = useState(initialData?.revision ?? 0);
   const [status, setStatus] = useState(initialData?.status ?? "draft");
   const [autoSlug, setAutoSlug] = useState(!initialData);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -236,17 +239,17 @@ export function BlogEditorForm({
       excerpt: fields.excerpt.trim(),
       coverImage: coverUrl,
       tags,
-      status: nextStatus,
+      ...(!initialData || next !== "save" ? { status: nextStatus } : {}),
     };
     let leaving = false;
 
     try {
       const response = await fetch(endpoint, {
         method: initialData ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(initialData ? metadata : { ...metadata, content: starterContent, coAuthors }),
+        headers: { "Content-Type": "application/json", ...(initialData && revisionHeaders(revision)) },
+        body: JSON.stringify(initialData ? metadata : { ...metadata, content: starterContent, coAuthors: coAuthors.map(({ id }) => ({ id })) }),
       });
-      await requireSuccess(response, "Couldn’t save the article. Try again.");
+      const result = await requireSuccess(response, "Couldn’t save the article. Try again.");
       if (!initialData) {
         leaving = true;
         toast.success(nextStatus === "published" ? "Article published." : "Draft saved.");
@@ -262,7 +265,8 @@ export function BlogEditorForm({
       };
       setFields(snapshot);
       setSavedFields(snapshot);
-      setStatus(nextStatus);
+      setRevision(result.blog.revision);
+      setStatus(result.blog.status);
       setConfirmation(undefined);
       setNotice(next === "publish" ? "Article published" : next === "unpublish" ? "Moved to drafts" : "All changes saved");
       return true;
@@ -284,7 +288,7 @@ export function BlogEditorForm({
   async function removeArticle() {
     if (!initialData || !canManageAuthors || !start("delete")) return;
     try {
-      await requireSuccess(await fetch(endpoint, { method: "DELETE" }), "Couldn’t delete the article. Try again.");
+      await requireSuccess(await fetch(endpoint, { method: "DELETE", headers: revisionHeaders(revision) }), "Couldn’t delete the article. Try again.");
       toast.success("Article deleted.");
       guard.leaveWithoutPrompt(() => router.push("/admin/blogs"));
     } catch (failure) {
@@ -296,8 +300,8 @@ export function BlogEditorForm({
   async function uploadCover(file: File) {
     if (operationLock.current) return;
     setCoverError(undefined);
-    if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
-      setCoverError("Choose an image that is 10 MB or smaller.");
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024) {
+      setCoverError("Choose a PNG, JPEG, WebP, or GIF image up to 10 MB.");
       return;
     }
     if (!start("cover")) return;
@@ -324,12 +328,13 @@ export function BlogEditorForm({
     }
     if (!start("authors")) return;
     try {
-      await requireSuccess(await fetch(endpoint, {
+      const result = await requireSuccess(await fetch(endpoint, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ coAuthors: updated }),
+        headers: { "Content-Type": "application/json", ...revisionHeaders(revision) },
+        body: JSON.stringify({ coAuthors: updated.map(({ id }) => ({ id })) }),
       }), "Couldn’t save the co-authors. Try again.");
-      setCoAuthors(updated);
+      setRevision(result.blog.revision);
+      setCoAuthors(result.blog.coAuthors);
       setNotice("Co-authors saved");
     } catch (failure) {
       setAuthorError(failure instanceof Error ? failure.message : "Couldn’t save the co-authors. Try again.");
@@ -599,7 +604,7 @@ export function BlogEditorForm({
                   </div>
                 )}
               </div>
-              <input ref={coverInput} type="file" accept="image/*" hidden disabled={busy}
+              <input ref={coverInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden disabled={busy}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = "";

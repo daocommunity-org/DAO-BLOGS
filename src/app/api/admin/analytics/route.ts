@@ -1,247 +1,128 @@
-import { NextRequest, NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
+import type { Types } from "mongoose";
 import { adminNotFound, getAdminSession } from "@/features/auth/admin-access";
+import { visibleArticleFilter } from "@/features/blogs/article-access";
+import { apiError, escapeRegex, integerParam, privateHeaders, RequestError, searchParam } from "@/lib/http/api";
 import { connectToDatabase } from "@/lib/mongodb";
 import client from "@/lib/mongodb-client";
 import Blog from "@/models/Blog";
-import Like from "@/models/Like";
 import Comment from "@/models/Comment";
-import mongoose from "mongoose";
-import { ObjectId } from "mongodb";
+import Like from "@/models/Like";
 
-interface PopulatedBlogRef {
-  _id?: mongoose.Types.ObjectId | string;
-  title?: string;
-  slug?: string;
-  coverImage?: string;
-}
+const queryTimeout = 3000;
 
-interface PopulatedLike {
-  _id: mongoose.Types.ObjectId | string;
-  userId: string;
-  createdAt: string | Date;
-  blogId?: PopulatedBlogRef | null;
-}
-
-interface PopulatedComment {
-  _id: mongoose.Types.ObjectId | string;
-  content: string;
-  createdAt: string | Date;
-  userId: string;
-  userName?: string;
-  userImage?: string;
-  blogId?: PopulatedBlogRef | null;
-}
-
-interface BlogSummary {
-  _id: mongoose.Types.ObjectId | string;
-  title: string;
-  slug: string;
-}
-
-function escapeRegex(text: string): string {
-  return text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
-}
-
-export const dynamic = "force-dynamic";
-
-export async function GET(request: NextRequest) {
+export async function GET(request: Request) {
   try {
-    if (!(await getAdminSession())) return adminNotFound();
+    const session = await getAdminSession();
+    if (!session) return adminNotFound();
 
-    const { searchParams } = new URL(request.url);
-    const tab = searchParams.get("tab") || "likes"; // "likes" | "comments"
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "15", 10)));
-    const blogId = searchParams.get("blogId");
-    const query = searchParams.get("query")?.trim() || "";
+    const params = new URL(request.url).searchParams;
+    const tab = params.get("tab") ?? "likes";
+    if (tab !== "likes" && tab !== "comments") throw new RequestError(400, "Invalid analytics tab.");
+    const page = integerParam(params.get("page"), "page", 1, 1000);
+    const limit = integerParam(params.get("limit"), "limit", 15, 50);
+    const blogId = params.get("blogId");
+    if (blogId !== null && !/^[0-9a-f]{24}$/i.test(blogId)) throw new RequestError(400, "Invalid article ID.");
+    const query = searchParam(params.get("query"), "Search");
+    const pattern = query ? new RegExp(escapeRegex(query), "i") : undefined;
 
     await connectToDatabase();
-    const db = client.db();
+    const visible = visibleArticleFilter(session.user.id);
+    const idFilter = blogId ? { _id: blogId, ...visible } : visible;
+    const blogIds = await Blog.distinct("_id", idFilter).maxTimeMS(queryTimeout);
+    if (blogId && !blogIds.length) return adminNotFound();
 
-    // Summary counts
-    const [totalLikes, totalComments, totalBlogs] = await Promise.all([
-      Like.countDocuments({}),
-      Comment.countDocuments({}),
-      Blog.countDocuments({}),
+    const scope = { blogId: { $in: blogIds } };
+    const [totalLikes, totalComments, activeBlogs] = await Promise.all([
+      Like.countDocuments(scope).maxTimeMS(queryTimeout),
+      Comment.countDocuments(scope).maxTimeMS(queryTimeout),
+      Blog.find(idFilter).sort({ createdAt: -1 }).select("title slug")
+        .limit(100).maxTimeMS(queryTimeout).lean(),
     ]);
-
-    // Active blogs for dropdown filter
-    const activeBlogs = await Blog.find({})
-      .select("_id title slug")
-      .sort({ createdAt: -1 })
-      .lean();
-
     const skip = (page - 1) * limit;
 
-    if (tab === "likes") {
-      // Build filter
-      const filter: Record<string, unknown> = {};
-      if (blogId && mongoose.Types.ObjectId.isValid(blogId)) {
-        filter.blogId = new mongoose.Types.ObjectId(blogId);
-      }
+    const data = tab === "likes"
+      ? await readLikes(scope, pattern, skip, limit)
+      : await readComments(scope, pattern, skip, limit);
+    const pageArticles = await Blog.find({
+      _id: { $in: data.items.map(({ blogId }) => blogId) }, ...visible,
+    }).select("title slug coverImage").maxTimeMS(queryTimeout).lean();
+    const articles = new Map(pageArticles.map(({ _id, title, slug, coverImage }) =>
+      [String(_id), { id: String(_id), title, slug, coverImage }]));
 
-      // If user search query is provided, find matching users first
-      if (query) {
-        const safeQuery = escapeRegex(query);
-        const userMatches = await db
-          .collection("user")
-          .find({
-            $or: [
-              { name: { $regex: safeQuery, $options: "i" } },
-              { email: { $regex: safeQuery, $options: "i" } },
-            ],
-          })
-          .project({ _id: 1 })
-          .toArray();
-
-        const matchingUserIds = userMatches.map((u) => u._id.toString());
-        filter.userId = { $in: matchingUserIds };
-      }
-
-      const totalItems = await Like.countDocuments(filter);
-      const totalPages = Math.ceil(totalItems / limit) || 1;
-
-      const rawLikes = (await Like.find(filter)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .populate({ path: "blogId", select: "title slug coverImage" })
-        .lean()) as unknown as PopulatedLike[];
-
-      // Collect distinct user IDs to fetch user profiles
-      const userIds = Array.from(new Set(rawLikes.map((l) => l.userId))).filter(Boolean);
-      const objectIds = userIds
-        .filter((id) => ObjectId.isValid(id))
-        .map((id) => new ObjectId(id));
-
-      const users = await db
-        .collection("user")
-        .find({ _id: { $in: objectIds } })
-        .project({ _id: 1, name: 1, email: 1, image: 1 })
-        .toArray();
-
-      const userMap = new Map<string, { _id: ObjectId; name?: string; email?: string; image?: string }>();
-      users.forEach((u) => {
-        userMap.set(u._id.toString(), u as { _id: ObjectId; name?: string; email?: string; image?: string });
-      });
-
-      const items = rawLikes.map((l) => {
-        const u = userMap.get(l.userId);
-        return {
-          id: l._id.toString(),
-          createdAt: l.createdAt,
-          user: {
-            id: l.userId,
-            name: u?.name || "Community Member",
-            email: u?.email || "",
-            image: u?.image || "",
-          },
-          blog: l.blogId
-            ? {
-                id: l.blogId._id?.toString(),
-                title: l.blogId.title,
-                slug: l.blogId.slug,
-                coverImage: l.blogId.coverImage,
-              }
-            : null,
-        };
-      });
-
-      return NextResponse.json({
-        success: true,
-        data: {
-          items,
-          pagination: {
-            page,
-            limit,
-            totalItems,
-            totalPages,
-          },
-          summary: {
-            totalLikes,
-            totalComments,
-            totalBlogs,
-          },
-          activeBlogs: (activeBlogs as unknown as BlogSummary[]).map((b) => ({
-            id: b._id.toString(),
-            title: b.title,
-            slug: b.slug,
-          })),
-        },
-      });
-    } else {
-      // Tab === "comments"
-      const filter: Record<string, unknown> = {};
-      if (blogId && mongoose.Types.ObjectId.isValid(blogId)) {
-        filter.blogId = new mongoose.Types.ObjectId(blogId);
-      }
-
-      if (query) {
-        const safeQuery = escapeRegex(query);
-        filter.$or = [
-          { userName: { $regex: safeQuery, $options: "i" } },
-          { content: { $regex: safeQuery, $options: "i" } },
-        ];
-      }
-
-      const totalItems = await Comment.countDocuments(filter);
-      const totalPages = Math.ceil(totalItems / limit) || 1;
-
-      const rawComments = (await Comment.find(filter)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .populate({ path: "blogId", select: "title slug coverImage" })
-        .lean()) as unknown as PopulatedComment[];
-
-      const items = rawComments.map((c) => ({
-        id: c._id.toString(),
-        content: c.content,
-        createdAt: c.createdAt,
-        user: {
-          id: c.userId,
-          name: c.userName || "Community Member",
-          image: c.userImage || "",
-        },
-        blog: c.blogId
-          ? {
-              id: c.blogId._id?.toString(),
-              title: c.blogId.title,
-              slug: c.blogId.slug,
-              coverImage: c.blogId.coverImage,
-            }
-          : null,
-      }));
-
-      return NextResponse.json({
-        success: true,
-        data: {
-          items,
-          pagination: {
-            page,
-            limit,
-            totalItems,
-            totalPages,
-          },
-          summary: {
-            totalLikes,
-            totalComments,
-            totalBlogs,
-          },
-          activeBlogs: (activeBlogs as unknown as BlogSummary[]).map((b) => ({
-            id: b._id.toString(),
-            title: b.title,
-            slug: b.slug,
-          })),
-        },
-      });
-    }
-  } catch (error: unknown) {
-    console.error("GET /api/admin/analytics error:", error);
-    const message = error instanceof Error ? error.message : "Failed to fetch analytics";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 }
-    );
+    return Response.json({
+      success: true,
+      data: {
+        items: data.items.map((item) => {
+          const { blogId: id, ...row } = item;
+          return { ...row, blog: articles.get(String(id)) ?? null };
+        }),
+        pagination: { page, limit, totalItems: data.totalItems, totalPages: Math.max(1, Math.ceil(data.totalItems / limit)) },
+        summary: { totalLikes, totalComments, totalBlogs: blogIds.length },
+        activeBlogs: activeBlogs.map(({ _id, title, slug }) => ({ id: String(_id), title, slug })),
+      },
+    }, { headers: privateHeaders });
+  } catch (error) {
+    return apiError(error, "Load article analytics");
   }
+}
+
+type Scope = { blogId: { $in: Types.ObjectId[] } };
+
+const users = client.db().collection<{
+  _id: ObjectId | string;
+  name?: string;
+  email?: string;
+  image?: string;
+}>("user");
+
+async function readLikes(scope: Scope, pattern: RegExp | undefined, skip: number, limit: number) {
+  const matchingIds = pattern ? await users.find({ $or: [{ name: pattern }, { email: pattern }] })
+    .project<{ _id: ObjectId | string }>({ _id: 1 }).maxTimeMS(queryTimeout).limit(501).toArray() : null;
+  if (matchingIds && matchingIds.length > 500) throw new RequestError(400, "Narrow the user search and try again.");
+  const filter = {
+    ...scope,
+    ...(matchingIds && { userId: { $in: matchingIds.map(({ _id }) => String(_id)) } }),
+  };
+  const [totalItems, likes] = await Promise.all([
+    Like.countDocuments(filter).maxTimeMS(queryTimeout),
+    Like.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).maxTimeMS(queryTimeout).lean(),
+  ]);
+  const ids = [...new Set(likes.map(({ userId }) => userId))];
+  const objectIds = ids.filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id));
+  const records = await users.find({ _id: { $in: [...ids, ...objectIds] } })
+    .project<{ _id: ObjectId | string; name?: string; email?: string; image?: string }>({ _id: 1, name: 1, email: 1, image: 1 })
+    .maxTimeMS(queryTimeout).toArray();
+  const profiles = new Map(records.map((user) => [String(user._id), user]));
+
+  return {
+    totalItems,
+    items: likes.map((like) => {
+      const profile = profiles.get(like.userId);
+      return {
+        id: String(like._id), blogId: like.blogId, createdAt: like.createdAt,
+        user: {
+          id: like.userId,
+          name: profile?.name || "Community member",
+          email: profile?.email || "",
+          image: profile?.image || "",
+        },
+      };
+    }),
+  };
+}
+
+async function readComments(scope: Scope, pattern: RegExp | undefined, skip: number, limit: number) {
+  const filter = { ...scope, ...(pattern && { $or: [{ userName: pattern }, { content: pattern }] }) };
+  const [totalItems, comments] = await Promise.all([
+    Comment.countDocuments(filter).maxTimeMS(queryTimeout),
+    Comment.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).maxTimeMS(queryTimeout).lean(),
+  ]);
+  return {
+    totalItems,
+    items: comments.map((comment) => ({
+      id: String(comment._id), blogId: comment.blogId, createdAt: comment.createdAt, content: comment.content,
+      user: { id: comment.userId, name: comment.userName || "Community member", image: comment.userImage || "" },
+    })),
+  };
 }

@@ -4,7 +4,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Blog from "@/models/Blog";
 import { Navbar } from "@/components/layout/navbar";
 import { BlogEditorForm } from "@/features/admin/blog-editor-form";
-import mongoose from "mongoose";
+import { collaboratorFilter, resolveArticleId } from "@/features/blogs/article-access";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -13,19 +13,13 @@ interface EditBlogPageProps {
   params: Promise<{ id: string }>;
 }
 
-async function getBlogForEdit(id: string) {
-  await connectToDatabase();
-  const query = mongoose.Types.ObjectId.isValid(id)
-    ? { $or: [{ _id: id }, { slug: id }] }
-    : { slug: id };
-  return Blog.findOne(query).lean();
-}
-
 export default async function EditBlogPage({ params }: EditBlogPageProps) {
   const session = await requireAdminPage();
 
-  const { id } = await params;
-  const blog = await getBlogForEdit(id);
+  await connectToDatabase();
+  const id = await resolveArticleId((await params).id);
+  if (!id) notFound();
+  const blog = await Blog.findOne({ _id: id, ...collaboratorFilter(session.user.id) }).lean();
 
   if (!blog) {
     notFound();
@@ -33,11 +27,6 @@ export default async function EditBlogPage({ params }: EditBlogPageProps) {
 
   // Permission enforcement: must be primary author or designated co-author
   const isPrimaryAuthor = blog.author?.id === session.user.id;
-  const isCoAuthor = blog.coAuthors?.some((author) => author.id === session.user.id);
-
-  if (!isPrimaryAuthor && !isCoAuthor) {
-    notFound();
-  }
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
@@ -49,6 +38,7 @@ export default async function EditBlogPage({ params }: EditBlogPageProps) {
           canManageAuthors={isPrimaryAuthor}
           initialData={{
             _id: String(blog._id),
+            revision: blog.revision ?? 0,
             title: blog.title,
             slug: blog.slug,
             excerpt: blog.excerpt,

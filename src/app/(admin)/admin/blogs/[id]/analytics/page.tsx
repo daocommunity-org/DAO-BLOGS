@@ -1,3 +1,4 @@
+import { getEngagementCounts } from "@/features/blogs/engagement-counts";
 import { requireAdminPage } from "@/features/auth/admin-access";
 import { Navbar } from "@/components/layout/navbar";
 import Link from "next/link";
@@ -6,7 +7,7 @@ import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
 import { notFound } from "next/navigation";
 import { connectToDatabase } from "@/lib/mongodb";
 import Blog from "@/models/Blog";
-import mongoose from "mongoose";
+import { resolveArticleId, visibleArticleFilter } from "@/features/blogs/article-access";
 
 export const dynamic = "force-dynamic";
 
@@ -15,20 +16,19 @@ interface BlogAnalyticsPageProps {
 }
 
 export default async function BlogAnalyticsPage({ params }: BlogAnalyticsPageProps) {
-  await requireAdminPage();
-
-  const { id } = await params;
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    notFound();
-  }
-
+  const session = await requireAdminPage();
   await connectToDatabase();
-  const blog = await Blog.findById(id).lean();
+  const id = await resolveArticleId((await params).id);
+  if (!id) notFound();
+  const blog = await Blog.findOne({ _id: id, ...visibleArticleFilter(session.user.id) })
+    .select("title slug createdAt status").lean();
 
   if (!blog) {
     notFound();
   }
 
+  const countsFor = await getEngagementCounts([blog._id]);
+  const counts = countsFor(blog._id);
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <Navbar />
@@ -109,11 +109,11 @@ export default async function BlogAnalyticsPage({ params }: BlogAnalyticsPagePro
         <section className="w-full dashed-border-b">
           <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 dashed-border-x">
             <BlogAnalyticsView
-              blogId={id}
+              blogId={String(id)}
               blogTitle={blog.title}
               slug={blog.slug}
-              initialLikesCount={blog.likesCount || 0}
-              initialCommentsCount={blog.commentsCount || 0}
+              initialLikesCount={counts.likesCount}
+              initialCommentsCount={counts.commentsCount}
             />
           </div>
         </section>

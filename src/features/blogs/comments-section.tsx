@@ -30,6 +30,8 @@ export function CommentsSection({ blogId }: { blogId: string }) {
   const isAdmin = engagement?.canModerate ?? false;
 
   const [comments, setComments] = useState<CommentItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -44,7 +46,10 @@ export function CommentsSection({ blogId }: { blogId: string }) {
         const res = await fetch(`/api/blogs/${blogId}/comments`, { cache: "no-store" });
         if (!res.ok) throw new Error("Comments request failed.");
         const data = await res.json();
-        if (isMounted) setComments(data.comments);
+        if (isMounted) {
+          setComments(data.comments);
+          setNextCursor(data.nextCursor ?? null);
+        }
       } catch {
         if (isMounted) setFailed(true);
       } finally {
@@ -59,11 +64,36 @@ export function CommentsSection({ blogId }: { blogId: string }) {
     };
   }, [attempt, blogId]);
 
+  async function loadMoreComments() {
+    if (!nextCursor || inFlight.current) return;
+    inFlight.current = true;
+    setLoadingMore(true);
+    try {
+      const query = new URLSearchParams({ cursor: nextCursor });
+      const response = await fetch(`/api/blogs/${blogId}/comments?${query}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Comments request failed.");
+      const { comments: page, nextCursor: cursor } = await response.json() as {
+        comments: CommentItem[];
+        nextCursor: string | null;
+      };
+      setComments((current) => {
+        const ids = new Set(current.map(({ _id }) => _id));
+        return [...current, ...page.filter(({ _id }) => !ids.has(_id))];
+      });
+      setNextCursor(cursor);
+    } catch {
+      toast.error("Couldn’t load more comments. Try again.");
+    } finally {
+      setLoadingMore(false);
+      inFlight.current = false;
+    }
+  }
+
   async function submitChange(change: CommentChange) {
     if (inFlight.current || isLoading || failed) return;
 
     const isPost = change.type === "post";
-    const previousCount = comments.length;
+    const previousCount = engagement?.commentsCount ?? comments.length;
     inFlight.current = true;
     setPending(change);
     if (isPost) setCommentText("");
@@ -78,9 +108,11 @@ export function CommentsSection({ blogId }: { blogId: string }) {
           body: JSON.stringify({ content: change.comment.content }),
         })
         : await fetch(`${commentsUrl}/${change.commentId}`, { method: "DELETE" });
-      const result: { success?: boolean; comment?: CommentItem; commentsCount?: number } = await response.json();
+      const result: { success?: boolean; comment?: CommentItem; commentsCount?: number; error?: string } = await response.json();
       if (!response.ok || !result.success || typeof result.commentsCount !== "number" ||
-          (isPost && !result.comment)) throw new Error("Comment update failed.");
+          (isPost && !result.comment)) {
+        throw new Error(response.status < 500 ? result.error : undefined);
+      }
 
       if (change.type === "delete") {
         setComments((current) => current.filter((comment) => comment._id !== change.commentId));
@@ -89,10 +121,11 @@ export function CommentsSection({ blogId }: { blogId: string }) {
         setComments((current) => [savedComment, ...current]);
       }
       setCommentCount(result.commentsCount);
-    } catch {
+    } catch (error) {
       setCommentCount(previousCount);
       if (isPost) setCommentText(change.draft);
-      toast.error(isPost ? "Couldn’t post your comment. Try again." : "Couldn’t delete the comment. Try again.");
+      const fallback = isPost ? "Couldn’t post your comment. Try again." : "Couldn’t delete the comment. Try again.";
+      toast.error(error instanceof Error && error.message && error.name !== "SyntaxError" ? error.message : fallback);
     } finally {
       inFlight.current = false;
       setPending(null);
@@ -129,7 +162,7 @@ export function CommentsSection({ blogId }: { blogId: string }) {
     : pending?.type === "delete"
       ? comments.filter((comment) => comment._id !== pending.commentId)
       : comments;
-  const count = isLoading || failed ? (engagement?.commentsCount ?? 0) : visibleComments.length;
+  const count = engagement?.commentsCount ?? visibleComments.length;
 
   return (
     <section className="space-y-8">
@@ -161,7 +194,7 @@ export function CommentsSection({ blogId }: { blogId: string }) {
               <Button
                 type="submit"
                 size="sm"
-                disabled={failed || isLoading || !!pending || !commentText.trim()}
+                disabled={failed || isLoading || loadingMore || !!pending || !commentText.trim()}
                 aria-busy={pending?.type === "post"}
                 className="h-9 gap-2 px-3 font-semibold enabled:cursor-pointer"
               >
@@ -212,7 +245,7 @@ export function CommentsSection({ blogId }: { blogId: string }) {
               setAttempt((count) => count + 1);
             }}>Try again</Button>
           </div>
-        ) : visibleComments.length === 0 ? (
+        ) : visibleComments.length === 0 && !nextCursor ? (
           <div className="py-8 text-center sm:text-left">
             <p className="text-sm text-muted-foreground">
               No comments yet. Be the first to share your thoughts!
@@ -258,7 +291,7 @@ export function CommentsSection({ blogId }: { blogId: string }) {
                         <button
                           type="button"
                           onClick={() => void submitChange({ type: "delete", commentId: c._id })}
-                          disabled={!!pending}
+                          disabled={loadingMore || !!pending}
                           aria-label="Delete comment"
                           title="Delete comment"
                           className="inline-grid size-8 shrink-0 place-items-center rounded-md text-slate-400 transition-colors enabled:cursor-pointer enabled:hover:bg-destructive/10 enabled:hover:text-destructive focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 motion-reduce:transition-none"
@@ -278,6 +311,11 @@ export function CommentsSection({ blogId }: { blogId: string }) {
           </div>
         )}
       </div>
+      {!isLoading && !failed && nextCursor && (
+        <Button type="button" size="sm" variant="outline" disabled={loadingMore || !!pending} onClick={() => void loadMoreComments()}>
+          {loadingMore ? "Loading…" : "Load more comments"}
+        </Button>
+      )}
     </section>
   );
 }

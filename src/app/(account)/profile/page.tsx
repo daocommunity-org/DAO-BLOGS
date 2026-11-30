@@ -129,14 +129,14 @@ export default async function ProfilePage() {
             {/* Profile Header Actions */}
             <div className="flex items-center gap-2.5 flex-wrap">
               {isAdmin && (
-                <Link href="/admin/blogs" className={buttonVariants({
+                <a href="/admin/blogs" className={buttonVariants({
                   variant: "outline",
                   size: "lg",
                   className: "h-10 gap-2 border-primary/35 bg-primary/10 px-3.5 font-semibold text-primary hover:border-primary/55 hover:bg-primary/15 hover:text-primary",
                 })}>
                   <ShieldCheck aria-hidden="true" className="size-4" />
                   Admin Panel
-                </Link>
+                </a>
               )}
 
               <ProfileSignOutButton />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, type Dispatch, type SetStateAction } from "react";
-import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
+import Editor, { loader, type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { BlogContentRenderer } from "@/features/admin/blog-content-renderer";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +15,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
+
+loader.config({ paths: { vs: "/vendor/monaco/vs" } });
 
 const viewModes = [
   { value: "editor", label: "Code", icon: Code2 },
@@ -124,7 +126,7 @@ graph LR
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFileChange} />
+      <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={handleFileChange} />
 
       {/* Clean toolbar */}
       <div className="flex shrink-0 items-center justify-between border-b border-border/60 bg-[#162238]/60 px-4 py-2">

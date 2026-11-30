@@ -1,42 +1,31 @@
-import { NextResponse } from "next/server";
-import { isValidObjectId } from "mongoose";
+import { getEngagementCounts } from "@/features/blogs/engagement-counts";
 import { getViewerSession, hasAdminPermission } from "@/features/auth/admin-access";
+import { engagementBlogId } from "@/features/blogs/engagement-store";
+import { apiError, privateHeaders, RequestError } from "@/lib/http/api";
 import { connectToDatabase } from "@/lib/mongodb";
 import Blog from "@/models/Blog";
 import Like from "@/models/Like";
 
-const responseHeaders = { "Cache-Control": "private, no-store" };
-
-interface RouteContext {
-  params: Promise<{ id: string }>;
-}
-
-export async function GET(_request: Request, { params }: RouteContext) {
-  const { id } = await params;
-  if (!isValidObjectId(id)) {
-    return NextResponse.json({ error: "Not found." }, { status: 404, headers: responseHeaders });
-  }
-
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const blogId = engagementBlogId((await params).id);
     await connectToDatabase();
-    const blog = await Blog.findOne({ _id: id, status: "published" })
-      .select("likesCount commentsCount").lean();
-    if (!blog) {
-      return NextResponse.json({ error: "Not found." }, { status: 404, headers: responseHeaders });
+    if (!(await Blog.exists({ _id: blogId, status: "published" }))) {
+      throw new RequestError(404, "Article not found.");
     }
 
     const session = await getViewerSession();
     const userId = session?.user.id;
-    const liked = userId ? await Like.exists({ blogId: blog._id, userId }) : null;
-
-    return NextResponse.json({
-      likesCount: blog.likesCount ?? 0,
-      commentsCount: blog.commentsCount ?? 0,
+    const [countsFor, liked] = await Promise.all([
+      getEngagementCounts([blogId]),
+      userId ? Like.exists({ blogId, userId }) : null,
+    ]);
+    return Response.json({
+      ...countsFor(blogId),
       hasLiked: !!liked,
-      canModerate: !!session && await hasAdminPermission(session.user.id),
-    }, { headers: responseHeaders });
+      canModerate: !!userId && hasAdminPermission(userId),
+    }, { headers: privateHeaders });
   } catch (error) {
-    console.error("Loading blog engagement failed:", error);
-    return NextResponse.json({ error: "Could not load engagement." }, { status: 500, headers: responseHeaders });
+    return apiError(error, "Load article engagement");
   }
 }

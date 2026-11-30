@@ -1,10 +1,14 @@
-export function getReturnPath(value: string | undefined) {
-  if (!value || !value.startsWith("/") || /[\\\u0000-\u0020]/.test(value)) return "/";
+const localOrigin = "https://app.invalid";
 
-  const origin = "https://app.invalid";
-  const url = new URL(value, origin);
-  if (url.origin !== origin || url.pathname.startsWith("//") || url.pathname.startsWith("/api/") ||
-      url.pathname.startsWith("/sign-in/") || url.pathname.startsWith("/auth/callback")) return "/";
+export function getReturnPath(value: unknown) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.length > 2048 ||
+      /[\\\u0000-\u0020]/.test(value)) return "/";
 
+  const url = URL.parse(value, localOrigin);
+  if (!url || url.origin !== localOrigin || url.pathname.startsWith("//")) return "/";
+  const path = url.pathname.replace(/\/$/, "");
+  if (["/api", "/sign-in", "/auth/callback"].some((prefix) => path === prefix || path.startsWith(prefix + "/"))) {
+    return "/";
+  }
   return url.pathname + url.search + url.hash;
 }

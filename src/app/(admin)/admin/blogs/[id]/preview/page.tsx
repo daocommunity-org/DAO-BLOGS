@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { isValidObjectId } from "mongoose";
+import { resolveArticleId, visibleArticleFilter } from "@/features/blogs/article-access";
 import { requireAdminPage } from "@/features/auth/admin-access";
 import { ArticlePage } from "@/features/blogs/article-page";
 import { articleFields } from "@/features/blogs/published-post";
@@ -17,12 +17,11 @@ interface PreviewPageProps {
 }
 
 export default async function PreviewPage({ params }: PreviewPageProps) {
-  await requireAdminPage();
-  const { id } = await params;
-  if (!isValidObjectId(id)) notFound();
-
+  const session = await requireAdminPage();
   await connectToDatabase();
-  const blog = await Blog.findById(id).select(articleFields).lean();
+  const id = await resolveArticleId((await params).id);
+  if (!id) notFound();
+  const blog = await Blog.findOne({ _id: id, ...visibleArticleFilter(session.user.id) }).select(articleFields).lean();
   if (!blog) notFound();
   return <ArticlePage blog={{ ...blog, _id: String(blog._id) }} preview />;
 }

@@ -1,84 +1,29 @@
 import { getViewerSession, hasAdminPermission } from "@/features/auth/admin-access";
-import { NextRequest, NextResponse } from "next/server";
-import { connectToDatabase } from "@/lib/mongodb";
-import Blog from "@/models/Blog";
+import { engagementBlogId, writeEngagement } from "@/features/blogs/engagement-store";
+import { apiError, enforceRateLimit, privateHeaders, RequestError, requireSameOrigin } from "@/lib/http/api";
 import Comment from "@/models/Comment";
-import mongoose from "mongoose";
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string; commentId: string }> }
-) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string; commentId: string }> }) {
   try {
-    const session = await getViewerSession();
-
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { success: false, error: "Authentication required." },
-        { status: 401 }
-      );
-    }
-
+    const viewer = await getViewerSession();
+    if (!viewer) throw new RequestError(401, "Sign in to delete a comment.");
+    requireSameOrigin(request);
     const { id, commentId } = await params;
-    if (
-      !mongoose.Types.ObjectId.isValid(id) ||
-      !mongoose.Types.ObjectId.isValid(commentId)
-    ) {
-      return NextResponse.json(
-        { success: false, error: "Invalid IDs provided." },
-        { status: 400 }
-      );
-    }
+    const blogId = engagementBlogId(id);
+    if (!/^[0-9a-f]{24}$/i.test(commentId)) throw new RequestError(400, "Invalid comment ID.");
+    const userId = viewer.user.id;
+    await enforceRateLimit("comment-delete", userId, 30);
 
-    await connectToDatabase();
-    const blogObjectId = new mongoose.Types.ObjectId(id);
-    const commentObjectId = new mongoose.Types.ObjectId(commentId);
-
-    if (!(await Blog.exists({ _id: blogObjectId, status: "published" }))) {
-      return NextResponse.json({ success: false, error: "Not found." }, { status: 404 });
-    }
-
-    const comment = await Comment.findOne({
-      _id: commentObjectId,
-      blogId: blogObjectId,
+    const { commentsCount } = await writeEngagement(blogId, async (session) => {
+      const removed = await Comment.deleteOne({
+        _id: commentId,
+        blogId,
+        ...(!hasAdminPermission(userId) && { userId }),
+      }, { session });
+      if (!removed.deletedCount) throw new RequestError(404, "Comment not found.");
     });
-
-    if (!comment) {
-      return NextResponse.json(
-        { success: false, error: "Comment not found on this blog." },
-        { status: 404 }
-      );
-    }
-
-    const isAuthor = comment.userId === session.user.id;
-
-    if (!isAuthor && !(await hasAdminPermission(session.user.id))) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized to delete this comment." },
-        { status: 403 }
-      );
-    }
-
-    const { deletedCount } = await Comment.deleteOne({ _id: commentObjectId, blogId: blogObjectId });
-    const blog = deletedCount
-      ? await Blog.findOneAndUpdate(
-        { _id: blogObjectId, commentsCount: { $gt: 0 } },
-        { $inc: { commentsCount: -1 } },
-        { new: true, projection: { commentsCount: 1 } },
-      )
-      : await Blog.findById(blogObjectId).select("commentsCount").lean();
-
-    return NextResponse.json({
-      success: true,
-      commentsCount: blog?.commentsCount ?? 0,
-      message: "Comment deleted successfully",
-    });
-  } catch (error: unknown) {
-    console.error("DELETE /api/blogs/[id]/comments/[commentId] error:", error);
-    const message = error instanceof Error ? error.message : "Failed to delete comment";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 }
-    );
+    return Response.json({ success: true, commentsCount }, { headers: privateHeaders });
+  } catch (error) {
+    return apiError(error, "Delete comment");
   }
 }

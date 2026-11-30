@@ -15,6 +15,7 @@ export interface AdminBlogListItem {
   excerpt: string;
   coverImage?: string;
   status: "draft" | "published";
+  revision: number;
   authorName?: string;
   coAuthorCount: number;
   createdAt?: string;
@@ -133,7 +134,7 @@ export function AdminBlogsManager({ blogs }: { blogs: AdminBlogListItem[] }) {
                 </div>
 
                 <div className="flex w-full shrink-0 md:w-auto md:justify-end">
-                  <AdminBlogActions blogId={post.id} slug={post.slug} title={post.title} status={post.status}
+                  <AdminBlogActions blogId={post.id} revision={post.revision} slug={post.slug} title={post.title} status={post.status}
                     canEdit={post.canEdit} canDelete={post.canDelete} />
                 </div>
               </article>

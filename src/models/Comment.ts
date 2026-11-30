@@ -21,7 +21,7 @@ const CommentSchema = new Schema<IComment>(
   { timestamps: true }
 );
 
-CommentSchema.index({ blogId: 1, createdAt: -1 });
+CommentSchema.index({ blogId: 1, createdAt: -1, _id: -1 });
 CommentSchema.index({ userId: 1, createdAt: -1 });
 
 export const Comment: Model<IComment> =

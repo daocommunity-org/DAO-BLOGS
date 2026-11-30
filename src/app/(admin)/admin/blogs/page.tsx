@@ -1,3 +1,5 @@
+import { getEngagementCounts } from "@/features/blogs/engagement-counts";
+import { visibleArticleFilter } from "@/features/blogs/article-access";
 import { requireAdminPage } from "@/features/auth/admin-access";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
@@ -12,11 +14,12 @@ export const dynamic = "force-dynamic";
 
 async function getAllAdminBlogs(viewerId: string): Promise<AdminBlogListItem[]> {
   await connectToDatabase();
-  const posts = await Blog.find({})
+  const posts = await Blog.find(visibleArticleFilter(viewerId))
     .sort({ createdAt: -1 })
-    .select("slug title excerpt coverImage status author.id author.name coAuthors.id createdAt likesCount commentsCount")
+    .select("slug title excerpt coverImage status revision author.id author.name coAuthors.id createdAt")
     .lean();
 
+  const countsFor = await getEngagementCounts(posts.map(({ _id }) => _id));
   return posts.map((post) => {
     const canDelete = post.author?.id === viewerId;
     const coAuthors = post.coAuthors ?? [];
@@ -27,11 +30,11 @@ async function getAllAdminBlogs(viewerId: string): Promise<AdminBlogListItem[]> 
       excerpt: post.excerpt,
       coverImage: post.coverImage,
       status: post.status,
+      revision: post.revision ?? 0,
       authorName: post.author?.name,
       coAuthorCount: coAuthors.length,
       createdAt: post.createdAt?.toISOString(),
-      likesCount: post.likesCount ?? 0,
-      commentsCount: post.commentsCount ?? 0,
+      ...countsFor(post._id),
       canEdit: canDelete || coAuthors.some((author) => author.id === viewerId),
       canDelete,
     };

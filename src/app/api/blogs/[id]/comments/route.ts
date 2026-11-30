@@ -1,125 +1,66 @@
-import { NextRequest, NextResponse } from "next/server";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { Types } from "mongoose";
+import { getViewerSession } from "@/features/auth/admin-access";
+import { inputObject, inputText } from "@/features/blogs/blog-input";
+import { engagementBlogId, writeEngagement } from "@/features/blogs/engagement-store";
+import { apiError, enforceRateLimit, integerParam, privateHeaders, readJson, RequestError, requireSameOrigin } from "@/lib/http/api";
 import { connectToDatabase } from "@/lib/mongodb";
 import Blog from "@/models/Blog";
 import Comment from "@/models/Comment";
-import mongoose from "mongoose";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+type CommentsRoute = { params: Promise<{ id: string }> };
+
+function cursorFilter(value: string | null) {
+  if (value === null) return {};
+  const match = value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)_([0-9a-f]{24})$/);
+  const date = match && new Date(match[1]);
+  if (!match || !date || Number.isNaN(date.getTime()) || date.toISOString() !== match[1]) {
+    throw new RequestError(400, "Invalid comments cursor.");
+  }
+  return { $or: [{ createdAt: { $lt: date } }, { createdAt: date, _id: { $lt: new Types.ObjectId(match[2]) } }] };
+}
+
+export async function GET(request: Request, { params }: CommentsRoute) {
   try {
-    const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json(
-        { success: false, error: "Invalid blog ID." },
-        { status: 400 }
-      );
-    }
-
+    const blogId = engagementBlogId((await params).id);
+    const query = new URL(request.url).searchParams;
+    const limit = integerParam(query.get("limit"), "limit", 30, 50);
+    const cursor = cursorFilter(query.get("cursor"));
     await connectToDatabase();
-    const blogId = new mongoose.Types.ObjectId(id);
-
     if (!(await Blog.exists({ _id: blogId, status: "published" }))) {
-      return NextResponse.json({ success: false, error: "Not found." }, { status: 404 });
+      throw new RequestError(404, "Article not found.");
     }
-    const comments = await Comment.find({ blogId })
-      .sort({ createdAt: -1 })
-      .lean();
 
-    return NextResponse.json({ success: true, comments }, { headers: { "Cache-Control": "private, no-store" } });
-  } catch (error: unknown) {
-    console.error("GET /api/blogs/[id]/comments error:", error);
-    const message = error instanceof Error ? error.message : "Failed to fetch comments";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 }
-    );
+    const results = await Comment.find({ blogId, ...cursor })
+      .sort({ createdAt: -1, _id: -1 })
+      .select("_id userId userName userImage content createdAt")
+      .limit(limit + 1).maxTimeMS(2500).lean();
+    const comments = results.slice(0, limit);
+    const last = comments.at(-1);
+    const nextCursor = last && results.length > limit ? `${last.createdAt.toISOString()}_${last._id}` : null;
+    return Response.json({ success: true, comments, nextCursor }, { headers: privateHeaders });
+  } catch (error) {
+    return apiError(error, "Load comments");
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: Request, { params }: CommentsRoute) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
+    const viewer = await getViewerSession();
+    if (!viewer) throw new RequestError(401, "Sign in to post a comment.");
+    requireSameOrigin(request);
+    const blogId = engagementBlogId((await params).id);
+    const { id: userId, name: userName, image: userImage } = viewer.user;
+    await enforceRateLimit("comment-create", userId, 10);
+
+    const input = inputObject(await readJson(request, 12_000), ["content"]);
+    const content = inputText(input.content, "Comment", 1500);
+    const { result: comment, commentsCount } = await writeEngagement(blogId, async (session) => {
+      const [comment] = await Comment.create([{ blogId, userId, userName, userImage: userImage ?? "", content }], { session });
+      return comment;
     });
 
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { success: false, error: "Authentication required to post comments." },
-        { status: 401 }
-      );
-    }
-
-    const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json(
-        { success: false, error: "Invalid blog ID." },
-        { status: 400 }
-      );
-    }
-
-    const body = await request.json();
-    const rawContent = body?.content?.trim();
-
-    if (!rawContent) {
-      return NextResponse.json(
-        { success: false, error: "Comment content cannot be empty." },
-        { status: 400 }
-      );
-    }
-
-    if (rawContent.length > 1500) {
-      return NextResponse.json(
-        { success: false, error: "Comment cannot exceed 1,500 characters." },
-        { status: 400 }
-      );
-    }
-
-    // Strip any HTML tags to keep comments purely plain-text and XSS-free
-    const content = rawContent.replace(/<[^>]*>?/gm, "").trim();
-
-    if (!content) {
-      return NextResponse.json(
-        { success: false, error: "Invalid comment content." },
-        { status: 400 }
-      );
-    }
-
-    await connectToDatabase();
-    const blogId = new mongoose.Types.ObjectId(id);
-
-    if (!(await Blog.exists({ _id: blogId, status: "published" }))) {
-      return NextResponse.json({ success: false, error: "Not found." }, { status: 404 });
-    }
-
-    const newComment = await Comment.create({
-      blogId,
-      userId: session.user.id,
-      userName: session.user.name,
-      userImage: session.user.image || "",
-      content,
-    });
-
-    const blog = await Blog.findByIdAndUpdate(
-      blogId, { $inc: { commentsCount: 1 } }, { new: true, projection: { commentsCount: 1 } },
-    );
-
-    return NextResponse.json(
-      { success: true, comment: newComment, commentsCount: blog?.commentsCount ?? 0 },
-      { status: 201 }
-    );
-  } catch (error: unknown) {
-    console.error("POST /api/blogs/[id]/comments error:", error);
-    const message = error instanceof Error ? error.message : "Failed to create comment";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 }
-    );
+    return Response.json({ success: true, comment, commentsCount }, { status: 201, headers: privateHeaders });
+  } catch (error) {
+    return apiError(error, "Post comment");
   }
 }

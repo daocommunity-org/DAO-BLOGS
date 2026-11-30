@@ -10,12 +10,14 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { revisionHeaders } from "@/features/blogs/article-revision";
 
 type BlogStatus = "draft" | "published";
 type Action = "status" | "delete";
 
 interface AdminBlogActionsProps {
   blogId: string;
+  revision: number;
   slug: string;
   title: string;
   status: BlogStatus;
@@ -25,7 +27,7 @@ interface AdminBlogActionsProps {
 
 const actionClass = "h-9 w-full gap-1.5 px-2 text-xs font-medium enabled:cursor-pointer";
 
-export function AdminBlogActions({ blogId, slug, title, status, canEdit, canDelete }: AdminBlogActionsProps) {
+export function AdminBlogActions({ blogId, revision, slug, title, status, canEdit, canDelete }: AdminBlogActionsProps) {
   const router = useRouter();
   const [dialog, setDialog] = useState<Action>();
   const [pending, setPending] = useState<Action>();
@@ -55,9 +57,9 @@ export function AdminBlogActions({ blogId, slug, title, status, canEdit, canDele
     setError(undefined);
 
     try {
-      const response = await fetch(`/api${basePath}`, isDelete ? { method: "DELETE" } : {
+      const response = await fetch(`/api${basePath}`, isDelete ? { method: "DELETE", headers: revisionHeaders(revision) } : {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...revisionHeaders(revision) },
         body: JSON.stringify({ status: nextStatus }),
       });
       const result = await response.json().catch(() => null);

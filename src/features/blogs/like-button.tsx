@@ -30,16 +30,21 @@ export function LikeButton({ blogId }: { blogId: string }) {
     setLike(!previousLiked, Math.max(0, previousCount + (previousLiked ? -1 : 1)));
 
     try {
-      const response = await fetch(`/api/blogs/${blogId}/like`, { method: "POST" });
+      const response = await fetch(`/api/blogs/${blogId}/like`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liked: !previousLiked }),
+      });
       const result = await response.json();
       if (!response.ok || !result.success ||
           typeof result.liked !== "boolean" || typeof result.likesCount !== "number") {
-        throw new Error("Like update failed.");
+        throw new Error(response.status < 500 && typeof result.error === "string" ? result.error : "");
       }
       setLike(result.liked, result.likesCount);
-    } catch {
+    } catch (error) {
       setLike(previousLiked, previousCount);
-      toast.error(previousLiked ? "Couldn’t remove your like. Try again." : "Couldn’t like this post. Try again.");
+      const fallback = previousLiked ? "Couldn’t remove your like. Try again." : "Couldn’t like this post. Try again.";
+      toast.error(error instanceof Error && error.message && error.name !== "SyntaxError" ? error.message : fallback);
     } finally {
       inFlight.current = false;
       setSaving(false);

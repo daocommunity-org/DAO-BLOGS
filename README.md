@@ -16,6 +16,10 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+Set `MONGODB_URI` to a replica set or sharded deployment. Article deletion, likes, and comments use MongoDB transactions. Set `BETTER_AUTH_URL` to the exact browser origin, including the scheme and port. This URL also controls which origin can write to the API.
+
+Run the development server and production build through the package scripts. They copy Monaco’s pinned assets into `public/vendor/monaco` for the editor to load from the application’s own origin.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

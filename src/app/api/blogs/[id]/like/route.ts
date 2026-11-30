@@ -1,96 +1,35 @@
-import { NextRequest, NextResponse } from "next/server";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
-import { connectToDatabase } from "@/lib/mongodb";
-import Blog from "@/models/Blog";
+import { getViewerSession } from "@/features/auth/admin-access";
+import { inputObject } from "@/features/blogs/blog-input";
+import { engagementBlogId, writeEngagement } from "@/features/blogs/engagement-store";
+import { apiError, enforceRateLimit, privateHeaders, readJson, RequestError, requireSameOrigin } from "@/lib/http/api";
 import Like from "@/models/Like";
-import mongoose from "mongoose";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
+    const viewer = await getViewerSession();
+    if (!viewer) throw new RequestError(401, "Sign in to like this article.");
+    requireSameOrigin(request);
+    const blogId = engagementBlogId((await params).id);
+    const userId = viewer.user.id;
+    await enforceRateLimit("article-like", userId, 60);
+
+    let desired: boolean | undefined;
+    if (request.body) {
+      const input = inputObject(await readJson(request, 512), ["liked"]);
+      if (typeof input.liked !== "boolean") throw new RequestError(400, "Provide the desired like state.");
+      desired = input.liked;
+    }
+
+    const { result: liked, likesCount } = await writeEngagement(blogId, async (session) => {
+      const filter = { blogId, userId };
+      const exists = await Like.exists(filter).session(session);
+      const liked = desired ?? !exists;
+      if (liked && !exists) await Like.create([{ blogId, userId }], { session });
+      if (!liked && exists) await Like.deleteOne(filter, { session });
+      return liked;
     });
-
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { success: false, error: "Authentication required to like posts." },
-        { status: 401 }
-      );
-    }
-
-    const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json(
-        { success: false, error: "Invalid blog ID." },
-        { status: 400 }
-      );
-    }
-
-    await connectToDatabase();
-    const blogId = new mongoose.Types.ObjectId(id);
-    const userId = session.user.id;
-    if (!(await Blog.exists({ _id: blogId, status: "published" }))) {
-      return NextResponse.json({ success: false, error: "Not found." }, { status: 404 });
-    }
-
-    const existingLike = await Like.findOne({ blogId, userId });
-
-    if (existingLike) {
-      // Unlike
-      const res = await Like.deleteOne({ _id: existingLike._id });
-      if (res.deletedCount > 0) {
-        await Blog.findByIdAndUpdate(blogId, {
-          $inc: { likesCount: -1 },
-        });
-      }
-      const currentBlog = await Blog.findById(blogId).select("likesCount").lean();
-      const safeCount = Math.max(0, currentBlog?.likesCount ?? 0);
-      if ((currentBlog?.likesCount ?? 0) < 0) {
-        await Blog.findByIdAndUpdate(blogId, { $set: { likesCount: 0 } });
-      }
-
-      return NextResponse.json({
-        success: true,
-        liked: false,
-        likesCount: safeCount,
-      });
-    } else {
-      // Like
-      try {
-        await Like.create({ blogId, userId });
-        const updated = await Blog.findByIdAndUpdate(
-          blogId,
-          { $inc: { likesCount: 1 } },
-          { new: true }
-        );
-        return NextResponse.json({
-          success: true,
-          liked: true,
-          likesCount: Math.max(0, updated?.likesCount ?? 1),
-        });
-      } catch (createErr: unknown) {
-        // If code 11000 (duplicate key from concurrent request), user is already liked
-        if (typeof createErr === "object" && createErr !== null && "code" in createErr && (createErr as { code: unknown }).code === 11000) {
-          const currentBlog = await Blog.findById(blogId).select("likesCount").lean();
-          return NextResponse.json({
-            success: true,
-            liked: true,
-            likesCount: Math.max(0, currentBlog?.likesCount ?? 1),
-          });
-        }
-        throw createErr;
-      }
-    }
-  } catch (error: unknown) {
-    console.error("POST /api/blogs/[id]/like error:", error);
-    const message = error instanceof Error ? error.message : "Failed to toggle like";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 }
-    );
+    return Response.json({ success: true, liked, likesCount }, { headers: privateHeaders });
+  } catch (error) {
+    return apiError(error, "Update article like");
   }
 }

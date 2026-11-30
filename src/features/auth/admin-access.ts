@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { ADMIN_USER_IDS } from "@/config/admins";
 
 export const getViewerSession = cache(async () =>
   auth.api.getSession({
@@ -13,21 +14,15 @@ export const getViewerSession = cache(async () =>
   }),
 );
 
-export async function hasAdminPermission(userId: string) {
-  // The built-in admin role has user:list. Better Auth also applies its adminUserIds option.
-  const { success } = await auth.api.userHasPermission({
-    body: {
-      userId,
-      permissions: { user: ["list"] },
-    },
-  });
-  return success;
+// Better Auth verifies the session. Only the configured IDs grant application admin access.
+export function hasAdminPermission(userId: string) {
+  return ADMIN_USER_IDS.includes(userId);
 }
 
 export const getAdminSession = cache(async () => {
   const session = await getViewerSession();
   if (!session) return null;
-  return (await hasAdminPermission(session.user.id)) ? session : null;
+  return hasAdminPermission(session.user.id) ? session : null;
 });
 
 export async function requireAdminPage() {

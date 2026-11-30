@@ -1,243 +1,126 @@
-import { NextRequest, NextResponse } from "next/server";
-import { revalidatePublishedPost } from "@/features/blogs/revalidate-published-post";
+import { getEngagementCounts } from "@/features/blogs/engagement-counts";
 import { adminNotFound, getAdminSession } from "@/features/auth/admin-access";
+import { resolveCoAuthors } from "@/features/auth/admin-users";
+import { collaboratorFilter, resolveArticleId, visibleArticleFilter } from "@/features/blogs/article-access";
+import { maxArticleBodyBytes, parseArticle } from "@/features/blogs/blog-input";
+import { revalidatePublishedPost } from "@/features/blogs/revalidate-published-post";
+import { apiError, enforceRateLimit, hasDatabaseErrorCode, privateHeaders, readJson, RequestError, requireSameOrigin } from "@/lib/http/api";
 import { connectToDatabase } from "@/lib/mongodb";
-import Blog, { IBlogAuthor } from "@/models/Blog";
-import Like from "@/models/Like";
+import Blog from "@/models/Blog";
 import Comment from "@/models/Comment";
-import mongoose from "mongoose";
-import client from "@/lib/mongodb-client";
-import {
-  extractAllCloudinaryUrls,
-  deleteOrphanedCloudinaryImages,
-} from "@/lib/cloudinary";
+import Like from "@/models/Like";
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
+type ArticleRoute = { params: Promise<{ id: string }> };
+
+function requestedRevision(request: Request) {
+  const header = request.headers.get("if-match");
+  const match = header?.match(/^"(0|[1-9]\d*)"$/);
+  const revision = Number(match?.[1]);
+  if (!Number.isSafeInteger(revision)) {
+    throw new RequestError(header ? 400 : 428, "Reload the article before making changes.");
+  }
+  return revision;
+}
+
+function revisionFilter(revision: number) {
+  return revision === 0 ? { $or: [{ revision: 0 }, { revision: { $exists: false } }] } : { revision };
+}
+
+const revisionConflict = () => new RequestError(409, "This article changed since you opened it. Copy any unsaved edits and reload the page.");
+
+export async function GET(_request: Request, { params }: ArticleRoute) {
   try {
-    if (!(await getAdminSession())) return adminNotFound();
-    const { id } = await params;
+    const session = await getAdminSession();
+    if (!session) return adminNotFound();
     await connectToDatabase();
-    const query = mongoose.Types.ObjectId.isValid(id) ? { $or: [{ _id: id }, { slug: id }] } : { slug: id };
-    const blog = await Blog.findOne(query).lean();
+    const articleId = await resolveArticleId((await params).id);
+    if (!articleId) return adminNotFound();
+    const blog = await Blog.findOne({ _id: articleId, ...visibleArticleFilter(session.user.id) })
+      .select("-author.email -coAuthors.email").lean();
     if (!blog) return adminNotFound();
-    return NextResponse.json({ success: true, blog }, { headers: { "Cache-Control": "private, no-store" } });
+
+    const countsFor = await getEngagementCounts([blog._id]);
+    return Response.json({
+      success: true,
+      blog: { ...blog, revision: blog.revision ?? 0, ...countsFor(blog._id) },
+    }, { headers: privateHeaders });
   } catch (error) {
-    console.error("Failed to load admin blog:", error);
-    return NextResponse.json({ success: false, error: "Failed to load blog." }, { status: 500 });
+    return apiError(error, "Load admin article");
   }
 }
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PUT(request: Request, { params }: ArticleRoute) {
   try {
-    const { id } = await params;
     const session = await getAdminSession();
     if (!session) return adminNotFound();
+    requireSameOrigin(request);
 
+    const revision = requestedRevision(request);
+    await enforceRateLimit("article-update", session.user.id, 60);
+    const { coAuthorIds, ...update } = parseArticle(await readJson(request, maxArticleBodyBytes));
     await connectToDatabase();
-    const body = await request.json();
+    const articleId = await resolveArticleId((await params).id);
+    if (!articleId) return adminNotFound();
 
-    // Whitelist explicitly allowed fields to prevent mass assignment
-    const updateData: Record<string, unknown> = {};
-    if (body.title !== undefined) updateData.title = String(body.title).trim();
-    if (body.slug !== undefined) updateData.slug = String(body.slug).trim();
-    if (body.excerpt !== undefined) updateData.excerpt = String(body.excerpt).trim();
-    if (body.coverImage !== undefined) updateData.coverImage = String(body.coverImage).trim();
-    if (body.tags !== undefined) {
-      updateData.tags = Array.isArray(body.tags)
-        ? body.tags.map((t: string) => String(t).trim().toLowerCase()).filter(Boolean)
-        : [];
+    const userId = session.user.id;
+    const permission = coAuthorIds === undefined ? collaboratorFilter(userId) : { "author.id": userId };
+    const before = await Blog.findOne({ _id: articleId, ...permission }).select("slug status revision").lean();
+    if (!before) return adminNotFound();
+    if ((before.revision ?? 0) !== revision) throw revisionConflict();
+
+    const changes = coAuthorIds === undefined ? update : {
+      ...update, coAuthors: await resolveCoAuthors(coAuthorIds, userId),
+    };
+    const blog = await Blog.findOneAndUpdate(
+      { _id: articleId, $and: [permission, revisionFilter(revision)] },
+      { $set: changes, $inc: { revision: 1 } },
+      { returnDocument: "after", runValidators: true },
+    ).lean();
+
+    if (!blog) {
+      if (!(await Blog.exists({ _id: articleId, ...permission }))) return adminNotFound();
+      throw revisionConflict();
     }
-    if (body.content !== undefined) updateData.content = String(body.content);
-    if (body.status !== undefined) {
-      updateData.status = body.status === "published" ? "published" : "draft";
+    revalidatePublishedPost(before, blog);
+    return Response.json({ success: true, blog }, { headers: privateHeaders });
+  } catch (error) {
+    if (hasDatabaseErrorCode(error, 11000)) {
+      return apiError(new RequestError(409, "A blog post with this slug already exists."), "Update article");
     }
-
-    const isObjectId = mongoose.Types.ObjectId.isValid(id);
-    const query = isObjectId ? { $or: [{ _id: id }, { slug: id }] } : { slug: id };
-
-    // Fetch existing blog first to check permissions and track images
-    const existingBlog = await Blog.findOne(query);
-    if (!existingBlog) {
-      return NextResponse.json(
-        { success: false, error: "Blog not found" },
-        { status: 404 }
-      );
-    }
-
-    // Co-author permission check: must be primary author or listed as a co-author
-    const isPrimaryAuthor = existingBlog.author?.id === session.user.id;
-    const isCoAuthor = existingBlog.coAuthors?.some((ca: IBlogAuthor) => ca.id === session.user.id);
-    if (!isPrimaryAuthor && !isCoAuthor) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized. You are not an author or co-author of this article." },
-        { status: 403 }
-      );
-    }
-
-    // Only the primary author can modify co-authors
-    if (body.coAuthors !== undefined) {
-      if (!isPrimaryAuthor) {
-        return NextResponse.json(
-          { success: false, error: "Only the primary author can add or modify co-authors." },
-          { status: 403 }
-        );
-      }
-
-      interface RawCoAuthorInput {
-        id?: string;
-        name?: string;
-        email?: string;
-        image?: string;
-      }
-
-      const rawList = Array.isArray(body.coAuthors)
-        ? (body.coAuthors as RawCoAuthorInput[]).filter((ca) => ca && ca.id && ca.id !== existingBlog.author?.id)
-        : [];
-
-      const rawIds = rawList.map((ca) => String(ca.id));
-      const objectIds = rawIds
-        .filter((cid: string) => mongoose.Types.ObjectId.isValid(cid))
-        .map((cid: string) => new mongoose.Types.ObjectId(cid));
-
-      const usersDb = await client
-        .db()
-        .collection("user")
-        .find({ _id: { $in: objectIds } })
-        .project({ _id: 1, name: 1, email: 1, image: 1 })
-        .toArray();
-
-      const userMap = new Map(usersDb.map((u) => [u._id.toString(), u]));
-
-      updateData.coAuthors = rawList.map((ca) => {
-        const u = userMap.get(String(ca.id));
-        return {
-          id: String(ca.id),
-          name: String(u?.name || ca.name || "Co-Author"),
-          email: String(u?.email || ca.email || ""),
-          image: String(u?.image || ca.image || ""),
-        };
-      });
-    }
-
-    // Check slug uniqueness if slug is being updated
-    if (updateData.slug) {
-      const slugConflict = await Blog.findOne({
-        slug: updateData.slug,
-        ...(isObjectId ? { _id: { $ne: id } } : { slug: { $ne: id } }),
-      });
-      if (slugConflict) {
-        return NextResponse.json(
-          { success: false, error: "A blog post with this slug already exists." },
-          { status: 400 }
-        );
-      }
-    }
-
-    const oldImageUrls = extractAllCloudinaryUrls(existingBlog.content, existingBlog.coverImage);
-
-    const updatedBlog = await Blog.findOneAndUpdate(
-      query,
-      { $set: updateData },
-      { new: true, runValidators: true }
-    );
-
-    if (!updatedBlog) {
-      return NextResponse.json(
-        { success: false, error: "Blog not found" },
-        { status: 404 }
-      );
-    }
-
-    // Clean up any images that were removed or replaced
-    const newImageUrls = extractAllCloudinaryUrls(updatedBlog.content, updatedBlog.coverImage);
-    deleteOrphanedCloudinaryImages(oldImageUrls, newImageUrls).catch((err) =>
-      console.error("Orphaned Cloudinary images cleanup failed:", err)
-    );
-
-    revalidatePublishedPost(existingBlog, updatedBlog);
-
-    return NextResponse.json({ success: true, blog: updatedBlog });
-  } catch (error: unknown) {
-    console.error("PUT /api/blogs/[id] error:", error);
-    const message = error instanceof Error ? error.message : "Failed to update blog";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 }
-    );
+    return apiError(error, "Update article");
   }
 }
 
 export const PATCH = PUT;
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(request: Request, { params }: ArticleRoute) {
   try {
-    const { id } = await params;
     const session = await getAdminSession();
     if (!session) return adminNotFound();
+    requireSameOrigin(request);
 
-    await connectToDatabase();
-    const isObjectId = mongoose.Types.ObjectId.isValid(id);
-    const query = isObjectId ? { $or: [{ _id: id }, { slug: id }] } : { slug: id };
-    
-    const existingBlog = await Blog.findOne(query);
-    if (!existingBlog) {
-      return NextResponse.json(
-        { success: false, error: "Blog not found" },
-        { status: 404 }
-      );
-    }
+    const revision = requestedRevision(request);
+    await enforceRateLimit("article-delete", session.user.id, 20);
+    const mongoose = await connectToDatabase();
+    const articleId = await resolveArticleId((await params).id);
+    if (!articleId) return adminNotFound();
 
-    // Only the primary author who created the blog can delete it
-    if (existingBlog.author?.id !== session.user.id) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Permission denied. Only the primary author can delete this article.",
-        },
-        { status: 403 }
-      );
-    }
+    const permission = { _id: articleId, "author.id": session.user.id };
+    const removed = await mongoose.connection.transaction(async (transaction) => {
+      const blog = await Blog.findOneAndDelete({ ...permission, ...revisionFilter(revision) }, { session: transaction });
+      if (!blog) {
+        if (await Blog.exists(permission).session(transaction)) throw revisionConflict();
+        return null;
+      }
 
-    const blog = await Blog.findOneAndDelete(query);
-    if (!blog) {
-      return NextResponse.json(
-        { success: false, error: "Blog not found" },
-        { status: 404 }
-      );
-    }
-
-    revalidatePublishedPost(blog);
-
-    // Automatically clean up all Cloudinary images associated with this post
-    const imagesToDelete = extractAllCloudinaryUrls(blog.content, blog.coverImage);
-    if (imagesToDelete.length > 0) {
-      deleteOrphanedCloudinaryImages(imagesToDelete, []).catch((err) =>
-        console.error("Cloudinary image deletion failed for blog", blog._id, err)
-      );
-    }
-
-    // Cascade delete likes and comments
-    await Promise.all([
-      Like.deleteMany({ blogId: blog._id }),
-      Comment.deleteMany({ blogId: blog._id }),
-    ]);
-
-    return NextResponse.json({ success: true, message: "Blog deleted successfully" });
-  } catch (error: unknown) {
-    console.error("DELETE /api/blogs/[id] error:", error);
-    const message = error instanceof Error ? error.message : "Failed to delete blog";
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 }
-    );
+      await Like.deleteMany({ blogId: blog._id }, { session: transaction });
+      await Comment.deleteMany({ blogId: blog._id }, { session: transaction });
+      return blog;
+    });
+    if (!removed) return adminNotFound();
+    revalidatePublishedPost(removed);
+    return Response.json({ success: true }, { headers: privateHeaders });
+  } catch (error) {
+    return apiError(error, "Delete article");
   }
 }
