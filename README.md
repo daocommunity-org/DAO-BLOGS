@@ -18,7 +18,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 Set `MONGODB_URI` to a replica set or sharded deployment. Article deletion, likes, and comments use MongoDB transactions. Set `BETTER_AUTH_URL` to the exact browser origin, including the scheme and port. This URL also controls which origin can write to the API.
 
-Copy `.env.template` to `.env` if you need a fresh local configuration. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to the REST credentials from your Upstash Redis database to enable API rate limits. The app logs a warning and allows requests when credentials are missing or Redis is unavailable. For self-hosted deployments, make sure your reverse proxy overwrites client-supplied IP headers with the verified client address before forwarding traffic to Next.js.
+Copy `.env.template` to `.env` if you need a fresh local configuration. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` to enable the Redis quotas. The [API rate-limiting guide](docs/rate-limiting.md) covers every quota, deployment setup, and troubleshooting.
 
 Run the development server and production build through the package scripts. They copy Monaco’s pinned assets into `public/vendor/monaco` for the editor to load from the application’s own origin.
 
