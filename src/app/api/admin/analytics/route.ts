@@ -10,6 +10,7 @@ import Comment from "@/models/Comment";
 import Like from "@/models/Like";
 
 const queryTimeout = 3000;
+const maxPage = 1000;
 
 export async function GET(request: Request) {
   try {
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const tab = params.get("tab") ?? "likes";
     if (tab !== "likes" && tab !== "comments") throw new RequestError(400, "Invalid analytics tab.");
-    const page = integerParam(params.get("page"), "page", 1, 1000);
+    const page = integerParam(params.get("page"), "page", 1, maxPage);
     const limit = integerParam(params.get("limit"), "limit", 15, 50);
     const blogId = params.get("blogId");
     if (blogId !== null && !/^[0-9a-f]{24}$/i.test(blogId)) throw new RequestError(400, "Invalid article ID.");
@@ -57,7 +58,12 @@ export async function GET(request: Request) {
           const { blogId: id, ...row } = item;
           return { ...row, blog: articles.get(String(id)) ?? null };
         }),
-        pagination: { page, limit, totalItems: data.totalItems, totalPages: Math.max(1, Math.ceil(data.totalItems / limit)) },
+        pagination: {
+          page,
+          limit,
+          totalItems: data.totalItems,
+          totalPages: Math.max(1, Math.min(maxPage, Math.ceil(data.totalItems / limit))),
+        },
         summary: { totalLikes, totalComments, totalBlogs: blogIds.length },
         activeBlogs: activeBlogs.map(({ _id, title, slug }) => ({ id: String(_id), title, slug })),
       },

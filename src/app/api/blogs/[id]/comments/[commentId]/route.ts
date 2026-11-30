@@ -14,13 +14,14 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const userId = viewer.user.id;
     await enforceRateLimit("comment-delete", userId, 30);
 
-    const { commentsCount } = await writeEngagement(blogId, async (session) => {
+    const { commentsCount } = await writeEngagement(blogId, "commentsCount", async (session) => {
       const removed = await Comment.deleteOne({
         _id: commentId,
         blogId,
         ...(!hasAdminPermission(userId) && { userId }),
       }, { session });
       if (!removed.deletedCount) throw new RequestError(404, "Comment not found.");
+      return { result: undefined, delta: -1 };
     });
     return Response.json({ success: true, commentsCount }, { headers: privateHeaders });
   } catch (error) {

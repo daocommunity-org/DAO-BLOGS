@@ -54,9 +54,9 @@ export async function POST(request: Request, { params }: CommentsRoute) {
 
     const input = inputObject(await readJson(request, 12_000), ["content"]);
     const content = inputText(input.content, "Comment", 1500);
-    const { result: comment, commentsCount } = await writeEngagement(blogId, async (session) => {
+    const { result: comment, commentsCount } = await writeEngagement(blogId, "commentsCount", async (session) => {
       const [comment] = await Comment.create([{ blogId, userId, userName, userImage: userImage ?? "", content }], { session });
-      return comment;
+      return { result: comment, delta: 1 };
     });
 
     return Response.json({ success: true, comment, commentsCount }, { status: 201, headers: privateHeaders });

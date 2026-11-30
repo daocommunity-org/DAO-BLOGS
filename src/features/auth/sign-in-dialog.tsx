@@ -72,10 +72,10 @@ function GoogleSignIn({
     if (pending) return;
     setPending(true);
     setError(false);
-    const returnPath = getReturnPath(
-      returnTo ?? (window.location.pathname + window.location.search + window.location.hash),
-    );
     try {
+      const returnPath = getReturnPath(
+        returnTo ?? (window.location.pathname + window.location.search + window.location.hash),
+      );
       const [result] = await Promise.all([
         signIn.social({
           provider: "google",

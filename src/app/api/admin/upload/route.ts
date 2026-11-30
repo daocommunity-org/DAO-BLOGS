@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { adminNotFound, getAdminSession } from "@/features/auth/admin-access";
 import { uploadImageToCloudinary } from "@/lib/cloudinary";
 import { apiError, enforceRateLimit, privateHeaders, readBody, RequestError, requireSameOrigin } from "@/lib/http/api";
@@ -62,13 +63,19 @@ export async function POST(request: Request) {
     const bytes = Buffer.from(await file.arrayBuffer());
     await validateImage(bytes, file.type);
 
-    const asset = await uploadImageToCloudinary(bytes, folder);
-    await client.db().collection("uploadAssets").insertOne({
-      assetId: asset.asset_id,
-      publicId: asset.public_id,
-      url: asset.url,
+    // Reserve ownership before the external write so a failed metadata update cannot orphan the asset.
+    const uploads = client.db().collection("uploadAssets");
+    const publicId = `${folder}/${randomUUID()}`;
+    const { insertedId } = await uploads.insertOne({
+      publicId,
       uploaderId: session.user.id,
       createdAt: new Date(),
+    }, { writeConcern: { w: "majority" } });
+    const asset = await uploadImageToCloudinary(bytes, publicId, folder);
+    await uploads.updateOne({ _id: insertedId }, {
+      $set: { assetId: asset.asset_id, url: asset.url },
+    }, { timeoutMS: 5000 }).catch((error: unknown) => {
+      console.error("Record uploaded asset details", publicId, error);
     });
 
     return Response.json({

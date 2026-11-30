@@ -57,20 +57,26 @@ export async function PUT(request: Request, { params }: ArticleRoute) {
 
     const revision = requestedRevision(request);
     await enforceRateLimit("article-update", session.user.id, 60);
-    const { coAuthorIds, ...update } = parseArticle(await readJson(request, maxArticleBodyBytes));
+    const input = await readJson(request, maxArticleBodyBytes);
     await connectToDatabase();
     const articleId = await resolveArticleId((await params).id);
     if (!articleId) return adminNotFound();
 
     const userId = session.user.id;
-    const permission = coAuthorIds === undefined ? collaboratorFilter(userId) : { "author.id": userId };
-    const before = await Blog.findOne({ _id: articleId, ...permission }).select("slug status revision").lean();
+    const collaborator = collaboratorFilter(userId);
+    const before = await Blog.findOne({ _id: articleId, ...collaborator }).lean();
     if (!before) return adminNotFound();
     if ((before.revision ?? 0) !== revision) throw revisionConflict();
 
+    const { coAuthorIds, ...update } = parseArticle(input, before);
+    if (coAuthorIds !== undefined && before.author?.id !== userId) return adminNotFound();
+    const permission = coAuthorIds === undefined ? collaborator : { "author.id": userId };
     const changes = coAuthorIds === undefined ? update : {
-      ...update, coAuthors: await resolveCoAuthors(coAuthorIds, userId),
+      ...update, coAuthors: await resolveCoAuthors(coAuthorIds, userId, before.coAuthors),
     };
+    if (!Object.keys(changes).length) {
+      return Response.json({ success: true, blog: { ...before, revision } }, { headers: privateHeaders });
+    }
     const blog = await Blog.findOneAndUpdate(
       { _id: articleId, $and: [permission, revisionFilter(revision)] },
       { $set: changes, $inc: { revision: 1 } },

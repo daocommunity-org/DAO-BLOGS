@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import { ADMIN_USER_IDS } from "@/config/admins";
 import client from "@/lib/mongodb-client";
 import { RequestError } from "@/lib/http/api";
+import type { IBlogAuthor } from "@/models/Blog";
 
 export async function getConfiguredAdmins(ids: readonly string[] = ADMIN_USER_IDS) {
   const objectIds = ids.filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id));
@@ -20,13 +21,15 @@ export async function getConfiguredAdmins(ids: readonly string[] = ADMIN_USER_ID
   }));
 }
 
-export async function resolveCoAuthors(ids: string[], authorId: string) {
-  if (ids.some((id) => id === authorId || !ADMIN_USER_IDS.includes(id))) {
+export async function resolveCoAuthors(ids: string[], authorId: string, existing: IBlogAuthor[] = []) {
+  const byId = new Map(existing.map((user) => [user.id, user]));
+  const additions = ids.filter((id) => !byId.has(id));
+  if (ids.includes(authorId) || additions.some((id) => !ADMIN_USER_IDS.includes(id))) {
     throw new RequestError(400, "Select eligible admins as co-authors.");
   }
-  if (!ids.length) return [];
-  const users = await getConfiguredAdmins(ids);
-  const byId = new Map(users.map((user) => [user.id, user]));
+  if (additions.length) {
+    for (const user of await getConfiguredAdmins(additions)) byId.set(user.id, user);
+  }
   return ids.map((id) => {
     const user = byId.get(id);
     if (!user) throw new RequestError(400, "A selected co-author is unavailable.");

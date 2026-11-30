@@ -93,11 +93,11 @@ export function CommentsSection({ blogId }: { blogId: string }) {
     if (inFlight.current || isLoading || failed) return;
 
     const isPost = change.type === "post";
-    const previousCount = engagement?.commentsCount ?? comments.length;
+    const previousCount = engagement?.commentsCount;
     inFlight.current = true;
     setPending(change);
     if (isPost) setCommentText("");
-    setCommentCount(Math.max(0, previousCount + (isPost ? 1 : -1)));
+    if (previousCount !== undefined) setCommentCount(Math.max(0, previousCount + (isPost ? 1 : -1)));
 
     try {
       const commentsUrl = `/api/blogs/${blogId}/comments`;
@@ -122,7 +122,7 @@ export function CommentsSection({ blogId }: { blogId: string }) {
       }
       setCommentCount(result.commentsCount);
     } catch (error) {
-      setCommentCount(previousCount);
+      if (previousCount !== undefined) setCommentCount(previousCount);
       if (isPost) setCommentText(change.draft);
       const fallback = isPost ? "Couldn’t post your comment. Try again." : "Couldn’t delete the comment. Try again.";
       toast.error(error instanceof Error && error.message && error.name !== "SyntaxError" ? error.message : fallback);

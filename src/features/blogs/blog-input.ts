@@ -46,8 +46,19 @@ function list(value: unknown, label: string, limit: number) {
   return value;
 }
 
-export function parseArticle(value: unknown) {
+type ArticleMetadata = {
+  title: string;
+  slug: string;
+  excerpt: string;
+  coverImage?: string;
+  tags: string[];
+  coAuthors?: { id: string }[];
+};
+
+export function parseArticle(value: unknown, stored?: ArticleMetadata) {
   const body = inputObject(value, articleFields);
+  if (!Object.keys(body).length) throw new RequestError(400, "No article changes were provided.");
+  const changed = (key: keyof ArticleMetadata) => Object.hasOwn(body, key) && body[key] !== stored?.[key];
   const update: {
     title?: string;
     slug?: string;
@@ -59,15 +70,19 @@ export function parseArticle(value: unknown) {
     coAuthorIds?: string[];
   } = {};
 
-  if (Object.hasOwn(body, "title")) update.title = inputText(body.title, "Title", 200);
-  if (Object.hasOwn(body, "slug")) {
+  if (changed("title")) update.title = inputText(body.title, "Title", 200);
+  if (changed("slug")) {
     const slug = inputText(body.slug, "Slug", 150);
     if (!isArticleSlug(slug)) throw new RequestError(400, "Enter a valid article slug.");
     update.slug = slug;
   }
-  if (Object.hasOwn(body, "excerpt")) update.excerpt = inputText(body.excerpt, "Summary", 2000);
-  if (Object.hasOwn(body, "coverImage")) update.coverImage = coverImage(body.coverImage);
-  if (Object.hasOwn(body, "tags")) {
+  if (changed("excerpt")) update.excerpt = inputText(body.excerpt, "Summary", 2000);
+  if (changed("coverImage")) update.coverImage = coverImage(body.coverImage);
+  const submittedTags = body.tags;
+  const storedTags = stored?.tags;
+  const sameTags = Array.isArray(submittedTags) && storedTags?.length === submittedTags.length &&
+    submittedTags.every((tag, index) => tag === storedTags[index]);
+  if (Object.hasOwn(body, "tags") && !sameTags) {
     update.tags = [...new Set(list(body.tags, "Tags", 20).map((tag) => inputText(tag, "Tag", 50).toLowerCase()))];
   }
   if (Object.hasOwn(body, "content")) update.content = inputText(body.content, "Content", 400_000, { trim: false });
@@ -76,11 +91,17 @@ export function parseArticle(value: unknown) {
     update.status = body.status;
   }
   if (Object.hasOwn(body, "coAuthors")) {
-    update.coAuthorIds = [...new Set(list(body.coAuthors, "Co-authors", 20).map((author) => {
+    const existingIds = new Set(stored?.coAuthors?.map(({ id }) => id));
+    const coAuthorLimit = 20;
+    const authors = list(body.coAuthors, "Co-authors", Math.max(coAuthorLimit, existingIds.size));
+    update.coAuthorIds = [...new Set(authors.map((author) => {
       const entry = inputObject(author, ["id", "name", "email", "image"]);
+      if (typeof entry.id === "string" && existingIds.has(entry.id)) return entry.id;
       return inputText(entry.id, "Co-author ID", 128);
     }))];
+    if (update.coAuthorIds.length > coAuthorLimit && update.coAuthorIds.some((id) => !existingIds.has(id))) {
+      throw new RequestError(400, `Remove existing co-authors before adding more than ${coAuthorLimit}.`);
+    }
   }
-  if (!Object.keys(update).length) throw new RequestError(400, "No article changes were provided.");
   return update;
 }

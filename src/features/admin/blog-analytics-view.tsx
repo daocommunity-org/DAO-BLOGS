@@ -345,6 +345,13 @@ export function BlogAnalyticsView({
         </div>
       )}
 
+      {pagination.totalPages * pagination.limit < pagination.totalItems && (
+        <p className="text-xs text-muted-foreground">
+          Showing the first {(pagination.totalPages * pagination.limit).toLocaleString()} results.
+          Use search to find older activity.
+        </p>
+      )}
+
       {/* Pagination Controls */}
       {pagination.totalPages > 1 && (
         <div className="flex items-center justify-between border-t border-border/30 pt-4 text-xs text-muted-foreground">

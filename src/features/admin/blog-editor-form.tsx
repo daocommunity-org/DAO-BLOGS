@@ -217,12 +217,15 @@ export function BlogEditorForm({
 
   function validate() {
     const errors: FieldErrors = {};
-    if (!fields.title.trim()) errors.title = "Enter a title.";
+    if ((!initialData || fields.title !== savedFields.title) && !fields.title.trim()) errors.title = "Enter a title.";
     const slug = fields.slug.trim();
-    if (!slug || /[\s/?#\\]/.test(slug) || slug === "." || slug === "..") {
+    if ((!initialData || fields.slug !== savedFields.slug) &&
+        (!slug || /[\s/?#\\]/.test(slug) || slug === "." || slug === "..")) {
       errors.slug = "Enter a slug without spaces, slashes, or URL punctuation.";
     }
-    if (!fields.excerpt.trim()) errors.excerpt = "Enter a short summary.";
+    if ((!initialData || fields.excerpt !== savedFields.excerpt) && !fields.excerpt.trim()) {
+      errors.excerpt = "Enter a short summary.";
+    }
     setFieldErrors(errors);
     const firstInvalid = Object.keys(errors)[0];
     if (firstInvalid) document.getElementById(`article-${firstInvalid}`)?.focus();
@@ -234,11 +237,11 @@ export function BlogEditorForm({
     if (operationLock.current || !validate() || !start(next)) return false;
     const nextStatus = next === "publish" ? "published" : next === "unpublish" ? "draft" : status;
     const metadata = {
-      title: fields.title.trim(),
-      slug: fields.slug.trim(),
-      excerpt: fields.excerpt.trim(),
-      coverImage: coverUrl,
-      tags,
+      ...(!initialData || fields.title !== savedFields.title ? { title: fields.title.trim() } : {}),
+      ...(!initialData || fields.slug !== savedFields.slug ? { slug: fields.slug.trim() } : {}),
+      ...(!initialData || fields.excerpt !== savedFields.excerpt ? { excerpt: fields.excerpt.trim() } : {}),
+      ...(!initialData || fields.coverImage !== savedFields.coverImage ? { coverImage: coverUrl } : {}),
+      ...(!initialData || fields.tags !== savedFields.tags ? { tags } : {}),
       ...(!initialData || next !== "save" ? { status: nextStatus } : {}),
     };
     let leaving = false;
@@ -256,17 +259,18 @@ export function BlogEditorForm({
         router.push("/admin/blogs");
         return true;
       }
+      const saved: BlogEditorData = result.blog;
       const snapshot: Fields = {
-        title: metadata.title,
-        slug: metadata.slug,
-        excerpt: metadata.excerpt,
-        coverImage: metadata.coverImage,
-        tags: metadata.tags.join(", "),
+        title: saved.title,
+        slug: saved.slug,
+        excerpt: saved.excerpt,
+        coverImage: saved.coverImage ?? "",
+        tags: saved.tags?.join(", ") ?? "",
       };
       setFields(snapshot);
       setSavedFields(snapshot);
-      setRevision(result.blog.revision);
-      setStatus(result.blog.status);
+      setRevision(saved.revision);
+      setStatus(saved.status);
       setConfirmation(undefined);
       setNotice(next === "publish" ? "Article published" : next === "unpublish" ? "Moved to drafts" : "All changes saved");
       return true;

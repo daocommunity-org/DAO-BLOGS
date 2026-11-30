@@ -18,12 +18,15 @@ export interface UploadResult {
 
 export async function uploadImageToCloudinary(
   buffer: Buffer,
-  folder: string = "dao-blogs"
+  publicId: string,
+  folder: string,
 ): Promise<UploadResult> {
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
       {
-        folder,
+        public_id: publicId,
+        asset_folder: folder,
+        overwrite: false,
         resource_type: "image",
         allowed_formats: ["png", "jpg", "jpeg", "webp", "gif"],
         transformation: [

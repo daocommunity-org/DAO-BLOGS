@@ -20,13 +20,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       desired = input.liked;
     }
 
-    const { result: liked, likesCount } = await writeEngagement(blogId, async (session) => {
+    const { result: liked, likesCount } = await writeEngagement(blogId, "likesCount", async (session) => {
       const filter = { blogId, userId };
       const exists = await Like.exists(filter).session(session);
       const liked = desired ?? !exists;
-      if (liked && !exists) await Like.create([{ blogId, userId }], { session });
-      if (!liked && exists) await Like.deleteOne(filter, { session });
-      return liked;
+      if (liked && !exists) {
+        await Like.create([{ blogId, userId }], { session });
+        return { result: liked, delta: 1 };
+      }
+      if (!liked && exists) {
+        const { deletedCount } = await Like.deleteOne(filter, { session });
+        return { result: liked, delta: deletedCount ? -1 : 0 };
+      }
+      return { result: liked, delta: 0 };
     });
     return Response.json({ success: true, liked, likesCount }, { headers: privateHeaders });
   } catch (error) {

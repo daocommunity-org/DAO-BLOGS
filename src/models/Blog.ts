@@ -51,7 +51,7 @@ const BlogSchema = new Schema<IBlog>(
     },
     author: { type: AuthorSubSchema, required: true },
     coAuthors: { type: [AuthorSubSchema], default: [] },
-    engagementVersion: { type: Number, select: false },
+    engagementVersion: { type: Number, default: 0, select: false },
     revision: { type: Number, default: 0, min: 0 },
     likesCount: { type: Number, default: 0 },
     commentsCount: { type: Number, default: 0 },
