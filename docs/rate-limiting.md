@@ -37,6 +37,8 @@ A limit rejection returns HTTP `429 Too Many Requests` with `Cache-Control: priv
 
 Clients should wait for `Retry-After` and back off again if they receive another `429`. A previous bucket can still contribute usage after the reported boundary.
 
+The Like and Post comment controls show an inline message on `429` and pause the affected button for the time in `Retry-After`. The UI restores the reaction count or comment draft and lets the reader retry manually when the button is available.
+
 Better Auth also applies its own in-memory, per-path rules in production when a request reaches the auth handler. Its default allowance is 100 requests per 10 seconds, with stricter defaults on some auth paths. A Better Auth rejection uses `X-Retry-After`. [Better Auth configuration](../src/lib/auth.ts)
 
 ## MongoDB write quotas

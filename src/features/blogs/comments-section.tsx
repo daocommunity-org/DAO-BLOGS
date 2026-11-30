@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useSession } from "@/lib/auth-client";
 import { SignInDialog } from "@/features/auth/sign-in-dialog";
 import { useBlogEngagement } from "@/features/blogs/blog-engagement";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import { RateLimitNotice, useRateLimitCooldown } from "./rate-limit-notice";
 
 interface CommentItem {
   _id: string;
@@ -37,6 +38,8 @@ export function CommentsSection({ blogId }: { blogId: string }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [pending, setPending] = useState<CommentChange | null>(null);
+  const retry = useRateLimitCooldown();
+  const retryNoticeId = useId();
   const inFlight = useRef(false);
 
   useEffect(() => {
@@ -93,11 +96,21 @@ export function CommentsSection({ blogId }: { blogId: string }) {
     if (inFlight.current || isLoading || failed) return;
 
     const isPost = change.type === "post";
+    if (isPost && retry.seconds) return;
+
     const previousCount = engagement?.commentsCount;
     inFlight.current = true;
     setPending(change);
-    if (isPost) setCommentText("");
+    if (isPost) {
+      retry.clear();
+      setCommentText("");
+    }
     if (previousCount !== undefined) setCommentCount(Math.max(0, previousCount + (isPost ? 1 : -1)));
+
+    function restoreComment() {
+      if (previousCount !== undefined) setCommentCount(previousCount);
+      if (change.type === "post") setCommentText(change.draft);
+    }
 
     try {
       const commentsUrl = `/api/blogs/${blogId}/comments`;
@@ -108,6 +121,10 @@ export function CommentsSection({ blogId }: { blogId: string }) {
           body: JSON.stringify({ content: change.comment.content }),
         })
         : await fetch(`${commentsUrl}/${change.commentId}`, { method: "DELETE" });
+      if (isPost && retry.apply(response)) {
+        restoreComment();
+        return;
+      }
       const result: { success?: boolean; comment?: CommentItem; commentsCount?: number; error?: string } = await response.json();
       if (!response.ok || !result.success || typeof result.commentsCount !== "number" ||
           (isPost && !result.comment)) {
@@ -122,8 +139,7 @@ export function CommentsSection({ blogId }: { blogId: string }) {
       }
       setCommentCount(result.commentsCount);
     } catch (error) {
-      if (previousCount !== undefined) setCommentCount(previousCount);
-      if (isPost) setCommentText(change.draft);
+      restoreComment();
       const fallback = isPost ? "Couldn’t post your comment. Try again." : "Couldn’t delete the comment. Try again.";
       toast.error(error instanceof Error && error.message && error.name !== "SyntaxError" ? error.message : fallback);
     } finally {
@@ -194,14 +210,16 @@ export function CommentsSection({ blogId }: { blogId: string }) {
               <Button
                 type="submit"
                 size="sm"
-                disabled={failed || isLoading || loadingMore || !!pending || !commentText.trim()}
+                disabled={failed || isLoading || loadingMore || !!pending || retry.seconds > 0 || !commentText.trim()}
                 aria-busy={pending?.type === "post"}
+                aria-describedby={retry.limited ? retryNoticeId : undefined}
                 className="h-9 gap-2 px-3 font-semibold enabled:cursor-pointer"
               >
                 <Send aria-hidden="true" className="size-3.5" />
                 Post comment
               </Button>
             </div>
+            <RateLimitNotice id={retryNoticeId} limited={retry.limited} seconds={retry.seconds} message="Too many comment requests." />
           </div>
         </form>
       ) : (
