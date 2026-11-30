@@ -2,14 +2,10 @@ import { getEngagementCounts } from "@/features/blogs/engagement-counts";
 import { getViewerSession } from "@/features/auth/admin-access";
 import { apiError, privateHeaders, RequestError } from "@/lib/http/api";
 import { connectToDatabase } from "@/lib/mongodb";
-import { rateLimit } from "@/lib/ratelimit";
 import Blog from "@/models/Blog";
 import Like from "@/models/Like";
 
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const limited = await rateLimit(request, "publicRead");
-  if (limited) return limited;
-
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     await connectToDatabase();

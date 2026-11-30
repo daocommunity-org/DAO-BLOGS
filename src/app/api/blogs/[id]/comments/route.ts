@@ -21,9 +21,6 @@ function cursorFilter(value: string | null) {
 }
 
 export async function GET(request: Request, { params }: CommentsRoute) {
-  const limited = await rateLimit(request, "publicRead");
-  if (limited) return limited;
-
   try {
     const blogId = engagementBlogId((await params).id);
     const query = new URL(request.url).searchParams;
