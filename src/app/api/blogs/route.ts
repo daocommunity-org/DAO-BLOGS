@@ -2,9 +2,13 @@ import { getEngagementCounts } from "@/features/blogs/engagement-counts";
 import { adminNotFound } from "@/features/auth/admin-access";
 import { apiError, escapeRegex, integerParam, privateHeaders, searchParam } from "@/lib/http/api";
 import { connectToDatabase } from "@/lib/mongodb";
+import { rateLimit } from "@/lib/ratelimit";
 import Blog from "@/models/Blog";
 
 export async function GET(request: Request) {
+  const limited = await rateLimit(request, "publicRead");
+  if (limited) return limited;
+
   try {
     const { searchParams } = new URL(request.url);
     if (searchParams.get("all") === "true") return adminNotFound();

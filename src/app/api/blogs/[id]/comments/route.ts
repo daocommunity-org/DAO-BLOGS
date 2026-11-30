@@ -2,8 +2,9 @@ import { Types } from "mongoose";
 import { getViewerSession } from "@/features/auth/admin-access";
 import { inputObject, inputText } from "@/features/blogs/blog-input";
 import { engagementBlogId, writeEngagement } from "@/features/blogs/engagement-store";
-import { apiError, enforceRateLimit, integerParam, privateHeaders, readJson, RequestError, requireSameOrigin } from "@/lib/http/api";
+import { apiError, integerParam, privateHeaders, readJson, RequestError, requireSameOrigin } from "@/lib/http/api";
 import { connectToDatabase } from "@/lib/mongodb";
+import { rateLimit } from "@/lib/ratelimit";
 import Blog from "@/models/Blog";
 import Comment from "@/models/Comment";
 
@@ -20,6 +21,9 @@ function cursorFilter(value: string | null) {
 }
 
 export async function GET(request: Request, { params }: CommentsRoute) {
+  const limited = await rateLimit(request, "publicRead");
+  if (limited) return limited;
+
   try {
     const blogId = engagementBlogId((await params).id);
     const query = new URL(request.url).searchParams;
@@ -46,11 +50,12 @@ export async function GET(request: Request, { params }: CommentsRoute) {
 export async function POST(request: Request, { params }: CommentsRoute) {
   try {
     const viewer = await getViewerSession();
+    if (viewer) requireSameOrigin(request);
+    const limited = await rateLimit(request, "comment", { userId: viewer?.user.id });
+    if (limited) return limited;
     if (!viewer) throw new RequestError(401, "Sign in to post a comment.");
-    requireSameOrigin(request);
     const blogId = engagementBlogId((await params).id);
     const { id: userId, name: userName, image: userImage } = viewer.user;
-    await enforceRateLimit("comment-create", userId, 10);
 
     const input = inputObject(await readJson(request, 12_000), ["content"]);
     const content = inputText(input.content, "Comment", 1500);

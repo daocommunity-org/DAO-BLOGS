@@ -1,17 +1,19 @@
 import { getViewerSession } from "@/features/auth/admin-access";
 import { inputObject } from "@/features/blogs/blog-input";
 import { engagementBlogId, writeEngagement } from "@/features/blogs/engagement-store";
-import { apiError, enforceRateLimit, privateHeaders, readJson, RequestError, requireSameOrigin } from "@/lib/http/api";
+import { apiError, privateHeaders, readJson, RequestError, requireSameOrigin } from "@/lib/http/api";
+import { rateLimit } from "@/lib/ratelimit";
 import Like from "@/models/Like";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const viewer = await getViewerSession();
+    if (viewer) requireSameOrigin(request);
+    const limited = await rateLimit(request, "like", { userId: viewer?.user.id });
+    if (limited) return limited;
     if (!viewer) throw new RequestError(401, "Sign in to like this article.");
-    requireSameOrigin(request);
     const blogId = engagementBlogId((await params).id);
     const userId = viewer.user.id;
-    await enforceRateLimit("article-like", userId, 60);
 
     let desired: boolean | undefined;
     if (request.body) {
