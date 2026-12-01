@@ -1,16 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { authRateLimits } from "./lib/auth-rate-limits";
 import { contentSecurityPolicy } from "./lib/content-security-policy";
 import { rateLimit } from "./lib/ratelimit";
 
-const ipPolicies: { path: RegExp; methods: readonly string[]; tier: "auth" | "publicRead" }[] = [
-  { path: /^\/api\/auth\/.+$/, methods: ["GET", "HEAD", "POST"], tier: "auth" },
-  { path: /^\/api\/blogs(?:\/[^/]+(?:\/comments)?)?\/?$/, methods: ["GET", "HEAD"], tier: "publicRead" },
-];
+const authPrefix = "/api/auth";
+const publicReadPath = /^\/api\/blogs(?:\/[^/]+(?:\/comments)?)?\/?$/;
+
+function ipRateLimitTier(pathname: string, method: string) {
+  const isRead = method === "GET" || method === "HEAD";
+  if (pathname.startsWith(`${authPrefix}/`) && (isRead || method === "POST")) {
+    const path = pathname.slice(authPrefix.length).replace(/\/$/, "");
+    return authRateLimits.find((rule) => rule.path === path)?.tier ?? "auth";
+  }
+  if (isRead && publicReadPath.test(pathname)) return "publicRead";
+}
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const ipPolicy = ipPolicies.find(({ path, methods }) => methods.includes(request.method) && path.test(pathname));
-  if (ipPolicy) return (await rateLimit(request, ipPolicy.tier)) ?? NextResponse.next();
+  const tier = ipRateLimitTier(pathname, request.method);
+  if (tier) return (await rateLimit(request, tier)) ?? NextResponse.next();
 
   if (pathname !== "/admin" && !pathname.startsWith("/admin/")) return NextResponse.next();
 

@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { admin } from "better-auth/plugins";
 import client from "./mongodb-client";
+import { authRateLimits } from "./auth-rate-limits";
 import { ADMIN_USER_IDS } from "@/config/admins";
 
 export const auth = betterAuth({
@@ -10,6 +11,10 @@ export const auth = betterAuth({
   }),
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
+  rateLimit: {
+    // Proxy enforces these three quotas across app instances.
+    customRules: Object.fromEntries(authRateLimits.map(({ path }) => [path, false] as const)),
+  },
   socialProviders: {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID as string,

@@ -6,7 +6,10 @@ DAO Blogs limits how often a client can call certain APIs. A quota applies to re
 
 | Tier | Requests in scope | Quota | Who shares it | Why |
 | --- | --- | --- | --- | --- |
-| `auth` | `GET`, `HEAD`, and `POST /api/auth/*` | 10 per 10 minutes | One IP across all auth paths and covered methods | Limit repeated sign-in, session, and callback traffic |
+| `authSession` | `GET`, `HEAD`, and `POST /api/auth/get-session` | 300 per minute | One IP | Give routine session checks their own allowance |
+| `authSignIn` | `GET`, `HEAD`, and `POST /api/auth/sign-in/social` | 120 per minute | One IP | Allow sign-in bursts on shared networks while limiting repeated attempts |
+| `authCallback` | `GET`, `HEAD`, and `POST /api/auth/callback/google` | 240 per minute | One IP | Give in-progress Google sign-ins a separate allowance to finish |
+| `auth` | `GET`, `HEAD`, and `POST` on other `/api/auth/*` paths | 10 per 10 minutes | One IP across the remaining auth paths and covered methods | Limit repeated calls to other auth operations |
 | `publicRead` | `GET` and `HEAD` on `/api/blogs`, `/api/blogs/[id]`, and `/api/blogs/[id]/comments` | 60 per minute | One IP across all three endpoints and search terms | Limit scraping and repeated search queries |
 | `comment` | `POST /api/blogs/[id]/comments` | 5 per minute | One signed-in user, or one IP for signed-out attempts, across all articles | Limit comment spam |
 | `like` | `POST /api/blogs/[id]/like` | 10 per minute | One signed-in user, or one IP for signed-out attempts, across all articles | Limit repeated like and unlike writes |
@@ -39,7 +42,7 @@ Clients should wait for `Retry-After` and back off again if they receive another
 
 The Like and Post comment controls show an inline message on `429` and pause the affected button for the time in `Retry-After`. The UI restores the reaction count or comment draft and lets the reader retry manually when the button is available.
 
-Better Auth also applies its own in-memory, per-path rules in production when a request reaches the auth handler. Its default allowance is 100 requests per 10 seconds, with stricter defaults on some auth paths. A Better Auth rejection uses `X-Retry-After`. [Better Auth configuration](../src/lib/auth.ts)
+Proxy is the quota authority for session checks, social sign-in, and Google callbacks. Better Auth skips its own limiter on these three paths and still verifies sessions and OAuth state. Other auth paths use Better Auth's production defaults in addition to the remaining-auth Redis bucket. A Better Auth quota rejection uses `X-Retry-After`. [Shared auth quotas](../src/lib/auth-rate-limits.ts) · [Better Auth configuration](../src/lib/auth.ts)
 
 ## MongoDB write quotas
 
@@ -62,6 +65,6 @@ These quotas use independent, fixed one-minute buckets keyed by action and signe
 
 ## Changing or verifying a quota
 
-Change the limit or window in the [Upstash tier definitions](../src/lib/ratelimit.ts). For an IP-only endpoint, update both the static matcher and the path and method policy in [Proxy](../src/proxy.ts). For a user quota, use the shared helper after resolving the session. Put each tier check in one place so a request consumes quota once.
+Change the three dedicated auth quotas in the [shared auth quota definitions](../src/lib/auth-rate-limits.ts) and other Redis quotas in the [Upstash tier definitions](../src/lib/ratelimit.ts). For a new IP-only endpoint, check both the static matcher and the path and method policy in [Proxy](../src/proxy.ts). For a user quota, use the shared helper after resolving the session. Put each Redis tier check in one place so a request consumes its quota once.
 
 Use a test deployment or disposable Redis database to verify the change. Check the last allowed request and the first `429`, then confirm that a different verified identity has its own quota. For shared tiers, alternate endpoints during the check. Repeat with Redis unavailable and verify that the underlying auth and permission checks still apply. After changing Proxy paths, also verify that authorized admin write aliases work from an IP whose public-read quota is exhausted.

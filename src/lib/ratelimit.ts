@@ -3,15 +3,17 @@ import "server-only";
 import { isIP } from "node:net";
 import { Ratelimit, type Duration } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { authRateLimits } from "./auth-rate-limits";
 
-const tiers = {
-  auth: [10, "10 m"],
-  comment: [5, "1 m"],
-  like: [10, "1 m"],
-  engagement: [20, "1 m"],
-  publicRead: [60, "1 m"],
-} as const satisfies Record<string, readonly [number, Duration]>;
-type Tier = keyof typeof tiers;
+const tiers = [
+  ...authRateLimits.map(({ tier, max, window }) => [tier, max, `${window} s`] as const),
+  ["auth", 10, "10 m"],
+  ["comment", 5, "1 m"],
+  ["like", 10, "1 m"],
+  ["engagement", 20, "1 m"],
+  ["publicRead", 60, "1 m"],
+] as const satisfies readonly (readonly [string, number, Duration])[];
+type Tier = (typeof tiers)[number][0];
 
 const timeoutMs = 1000;
 let limiters: Map<Tier, Ratelimit> | undefined;
@@ -39,8 +41,7 @@ function getLimiter(tier: Tier) {
   }
 
   const redis = new Redis({ url, token, retry: false, signal: () => AbortSignal.timeout(timeoutMs) });
-  const entries = (Object.keys(tiers) as Tier[]).map((key) => {
-    const [limit, window] = tiers[key];
+  const entries = tiers.map(([key, limit, window]) => {
     return [key, new Ratelimit({
       redis,
       limiter: Ratelimit.slidingWindow(limit, window),
