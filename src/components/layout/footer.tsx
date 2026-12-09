@@ -77,7 +77,7 @@ export function Footer() {
             href="/"
             className="inline-flex min-w-0 items-center gap-2 rounded-md text-xs font-semibold tracking-tight text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary sm:text-sm"
           >
-            <Image src="/daopng.png" alt="" width={28} height={28} className="size-6 shrink-0 sm:size-7" />
+            <Image src="/dao-logo.png" alt="" width={28} height={28} className="size-6 shrink-0 sm:size-7" />
             <span className="truncate">DAO Community</span>
           </Link>
           <span className="sr-only text-xs whitespace-nowrap text-slate-400 lg:not-sr-only">

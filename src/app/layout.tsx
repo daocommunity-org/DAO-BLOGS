@@ -6,14 +6,14 @@ import "./globals.css";
 const montserrat = Montserrat({
   variable: "--font-montserrat",
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
   title: "Dao Blogs",
   description: "Community blog platform",
   icons: {
-    icon: "/daopng.png",
+    icon: "/dao-logo.png",
   },
 };
 
@@ -23,11 +23,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="en"
-      className={`${montserrat.variable} h-full antialiased`}
-    >
-      <body className={`${montserrat.className} min-h-full flex flex-col font-sans`}>
+    <html lang="en" className={`${montserrat.variable} h-full antialiased`}>
+      <body className={`${montserrat.className} min-h-full flex flex-col`}>
         {children}
         <Toaster
           position="bottom-right"

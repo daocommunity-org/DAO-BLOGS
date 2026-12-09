@@ -39,7 +39,7 @@ export function SignInDialog({
           </Dialog.Close>
 
           <Image
-            src="/daopng.png"
+            src="/dao-logo.png"
             alt=""
             width={48}
             height={48}
