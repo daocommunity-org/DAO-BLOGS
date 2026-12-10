@@ -19,7 +19,7 @@ export function AuthButton() {
     return (
       <Link
         href="/profile"
-        className="w-8 h-8 rounded-full overflow-hidden ring-1 ring-border hover:ring-foreground/30 transition-shadow duration-200 flex items-center justify-center"
+        className="flex size-9 items-center justify-center overflow-hidden rounded-full ring-1 ring-border transition-shadow duration-200 hover:ring-foreground/30"
         title="View profile"
       >
         {session.user.image && !imageError ? (

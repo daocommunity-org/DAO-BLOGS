@@ -3,6 +3,7 @@ import Blog from "@/models/Blog";
 import Link from "next/link";
 import Image from "next/image";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PageShell } from "@/components/layout/page-shell";
 
 export const revalidate = 60;
 
@@ -46,28 +47,28 @@ export default async function HomePage() {
     <main className="flex-1 w-full flex flex-col">
       {/* Hero Header (No center vertical line) */}
       <section className="w-full dashed-border-b">
-        <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 sm:py-14 dashed-border-x">
+        <PageShell className="py-10 sm:py-14">
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-foreground">
             DAO Community <span className="text-primary font-semibold">Blog</span>
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground mt-2 max-w-xl leading-relaxed">
             Ideas, technical deep dives, and stories from our community.
           </p>
-        </div>
+        </PageShell>
       </section>
 
       {blogs.length === 0 ? (
         <section className="w-full flex-1 flex flex-col">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 flex-1 flex items-center justify-center dashed-border-x text-center py-20">
+          <PageShell className="flex-1 flex items-center justify-center text-center py-20">
             <p className="text-sm text-muted-foreground">No blogs published yet.</p>
-          </div>
+          </PageShell>
         </section>
       ) : (
         <>
           {/* Featured Post (Big single row - no center vertical line) */}
           {featuredPost && (
             <section className={`w-full dashed-border-b ${rows.length === 0 ? "flex-1 flex flex-col" : ""}`}>
-              <div className={`max-w-screen-2xl w-full mx-auto p-6 sm:p-10 dashed-border-x ${rows.length === 0 ? "flex-1" : ""}`}>
+              <PageShell className={`py-10 sm:py-12 ${rows.length === 0 ? "flex-1" : ""}`}>
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
                   <div className="lg:col-span-7 flex flex-col justify-between space-y-5">
                     <div className="space-y-3">
@@ -159,7 +160,7 @@ export default async function HomePage() {
                     </Link>
                   </div>
                 </div>
-              </div>
+              </PageShell>
             </section>
           )}
 
@@ -170,16 +171,16 @@ export default async function HomePage() {
                 rowIndex === rows.length - 1 ? "flex-1 flex flex-col" : ""
               }`}
             >
-              <div
-                className={`max-w-screen-2xl w-full mx-auto dashed-border-x grid grid-cols-1 md:grid-cols-2 ${
+              <PageShell
+                className={`grid grid-cols-1 md:grid-cols-2 ${
                   rowIndex === rows.length - 1 ? "flex-1" : ""
                 }`}
               >
                 {row.map((post, colIndex) => (
                   <article
                     key={String(post._id)}
-                    className={`p-6 sm:p-10 flex flex-col justify-between gap-6 ${
-                      colIndex === 0 ? "md:dashed-border-r max-md:dashed-border-b" : ""
+                    className={`py-8 sm:py-10 flex flex-col justify-between gap-6 ${
+                      colIndex === 0 ? "md:pr-8 lg:pr-10 md:dashed-border-r max-md:dashed-border-b" : "md:pl-8 lg:pl-10"
                     }`}
                   >
                     <div className="space-y-3">
@@ -253,7 +254,7 @@ export default async function HomePage() {
                 {row.length === 1 && (
                   <div className="hidden md:block" />
                 )}
-              </div>
+              </PageShell>
             </section>
           ))}
         </>

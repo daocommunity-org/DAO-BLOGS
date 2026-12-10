@@ -3,6 +3,7 @@ import { visibleArticleFilter } from "@/features/blogs/article-access";
 import { requireAdminPage } from "@/features/auth/admin-access";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { PageShell } from "@/components/layout/page-shell";
 import { connectToDatabase } from "@/lib/mongodb";
 import Blog from "@/models/Blog";
 import Link from "next/link";
@@ -57,7 +58,7 @@ export default async function AdminBlogsPage() {
       <main className="flex-1 w-full flex flex-col">
         {/* Top Navigation */}
         <section className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-4 dashed-border-x flex items-center justify-between">
+          <PageShell className="py-4 flex items-center justify-between">
             <Link
               href="/"
               className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-slate-300 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
@@ -65,12 +66,12 @@ export default async function AdminBlogsPage() {
               <ArrowLeft aria-hidden="true" className="size-4" />
               Back to blogs
             </Link>
-          </div>
+          </PageShell>
         </section>
 
         {/* Header Section */}
         <header className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 sm:py-12 dashed-border-x flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <PageShell className="py-10 sm:py-12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="space-y-1">
               <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
                 Blog Management
@@ -84,13 +85,13 @@ export default async function AdminBlogsPage() {
               <Plus aria-hidden="true" className="size-4" />
               Write new post
             </Link>
-          </div>
+          </PageShell>
         </header>
 
         {/* 4-Column Minimal Stats Row */}
         <section className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto dashed-border-x grid grid-cols-2 md:grid-cols-4">
-            <div className="p-6 md:dashed-border-r max-md:dashed-border-b flex flex-col justify-between space-y-2">
+          <PageShell className="grid grid-cols-2 md:grid-cols-4">
+            <div className="py-6 pr-4 md:pr-6 md:dashed-border-r max-md:dashed-border-b flex flex-col justify-between space-y-2">
               <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
                 Total Articles
               </span>
@@ -99,7 +100,7 @@ export default async function AdminBlogsPage() {
               </div>
             </div>
 
-            <div className="p-6 md:dashed-border-r max-md:dashed-border-b flex flex-col justify-between space-y-2">
+            <div className="py-6 pl-4 md:px-6 md:dashed-border-r max-md:dashed-border-b flex flex-col justify-between space-y-2">
               <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
                 Published
               </span>
@@ -108,7 +109,7 @@ export default async function AdminBlogsPage() {
               </div>
             </div>
 
-            <div className="p-6 md:dashed-border-r max-md:dashed-border-b flex flex-col justify-between space-y-2">
+            <div className="py-6 pr-4 md:px-6 md:dashed-border-r flex flex-col justify-between space-y-2">
               <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
                 Drafts
               </span>
@@ -117,7 +118,7 @@ export default async function AdminBlogsPage() {
               </div>
             </div>
 
-            <div className="p-6 flex flex-col justify-between space-y-2">
+            <div className="py-6 pl-4 md:pl-6 flex flex-col justify-between space-y-2">
               <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
                 Total Engagement
               </span>
@@ -125,14 +126,14 @@ export default async function AdminBlogsPage() {
                 {totalEngagement}
               </div>
             </div>
-          </div>
+          </PageShell>
         </section>
 
         {/* Management Table / Feed */}
         <section className="w-full flex-1 flex flex-col">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 dashed-border-x flex-1">
+          <PageShell className="py-10 flex-1">
             <AdminBlogsManager blogs={blogs} />
-          </div>
+          </PageShell>
         </section>
       </main>
 

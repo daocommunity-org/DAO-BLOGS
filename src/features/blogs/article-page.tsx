@@ -3,6 +3,7 @@ import Image from "next/image";
 import { ArrowLeft } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { PageShell } from "@/components/layout/page-shell";
 import { LikeButton } from "@/features/blogs/like-button";
 import { CommentsSection } from "@/features/blogs/comments-section";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +38,7 @@ export function ArticlePage({ blog, preview = false }: { blog: ArticleData; prev
     <main className="flex-1 w-full flex flex-col">
       {/* Top Back Navigation Bar */}
       <section className="w-full dashed-border-b">
-        <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-4 dashed-border-x flex items-center justify-between">
+        <PageShell className="py-4 flex items-center justify-between">
           <Link
             href={preview ? "/admin/blogs" : "/"}
             className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -51,12 +52,12 @@ export function ArticlePage({ blog, preview = false }: { blog: ArticleData; prev
           ) : (
             <BlogEngagementCounts />
           )}
-        </div>
+        </PageShell>
       </section>
 
       {/* Blog Post Header */}
       <header className="w-full dashed-border-b">
-        <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 sm:py-14 dashed-border-x space-y-6">
+        <PageShell className="py-10 sm:py-14 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
               {formattedDate}
@@ -136,36 +137,36 @@ export function ArticlePage({ blog, preview = false }: { blog: ArticleData; prev
               />
             </div>
           )}
-        </div>
+        </PageShell>
       </header>
 
       {/* Article Body Content with Sidebar TOC */}
       <section className="w-full dashed-border-b">
-        <div className="max-w-screen-2xl w-full mx-auto dashed-border-x">
+        <PageShell>
           {headings.length >= 2 ? (
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px]">
-              <article className="p-6 sm:p-10 lg:dashed-border-r min-w-0">
+              <article className="py-8 sm:py-10 lg:pr-10 lg:dashed-border-r min-w-0">
                 {content}
               </article>
-              <aside className="hidden lg:block w-[260px] p-5">
+              <aside className="hidden lg:block w-[260px] py-8 pl-6">
                 <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pr-1">
                   <TableOfContents headings={headings} />
                 </div>
               </aside>
             </div>
           ) : (
-            <div className="p-6 sm:p-10">
+            <div className="py-8 sm:py-10">
               <article className="w-full">
                 {content}
               </article>
             </div>
           )}
-        </div>
+        </PageShell>
       </section>
 
       {!preview && (
         <section className="w-full flex-1">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 sm:py-14 dashed-border-x space-y-10">
+          <PageShell className="py-10 sm:py-14 space-y-10">
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-1">
                 <h2 className="text-base font-semibold">Enjoyed this article?</h2>
@@ -174,7 +175,7 @@ export function ArticlePage({ blog, preview = false }: { blog: ArticleData; prev
               <LikeButton blogId={blog._id} />
             </div>
             <CommentsSection blogId={blog._id} />
-          </div>
+          </PageShell>
         </section>
       )}
     </main>

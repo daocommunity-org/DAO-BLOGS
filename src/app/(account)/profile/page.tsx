@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, Heart, MessageSquare, ShieldCheck } from "lucide-react";
 import { Footer } from "@/components/layout/footer";
 import { Navbar } from "@/components/layout/navbar";
+import { PageShell } from "@/components/layout/page-shell";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { getViewerSession, hasAdminPermission } from "@/features/auth/admin-access";
@@ -92,7 +93,7 @@ export default async function ProfilePage() {
       <main className="flex-1 w-full flex flex-col">
         {/* Top Breadcrumb Bar */}
         <section className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-4 dashed-border-x flex items-center justify-between">
+          <PageShell className="py-4 flex items-center justify-between">
             <Link
               href="/"
               className="inline-flex min-h-8 items-center gap-2 rounded-sm text-sm font-medium text-slate-300 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary motion-reduce:transition-none"
@@ -100,12 +101,12 @@ export default async function ProfilePage() {
               <ArrowLeft className="w-3.5 h-3.5" />
               Back to blogs
             </Link>
-          </div>
+          </PageShell>
         </section>
 
         {/* Profile Identity Hero */}
         <header className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 sm:py-14 dashed-border-x flex flex-col md:flex-row md:items-center justify-between gap-8">
+          <PageShell className="py-10 sm:py-14 flex flex-col md:flex-row md:items-center justify-between gap-8">
             <div className="flex items-center gap-5">
               <Avatar className="w-16 h-16 sm:w-20 sm:h-20 rounded-full shrink-0">
                 <AvatarImage
@@ -141,14 +142,14 @@ export default async function ProfilePage() {
 
               <ProfileSignOutButton />
             </div>
-          </div>
+          </PageShell>
         </header>
 
         {/* Metrics Row */}
         <section className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto dashed-border-x grid grid-cols-1 sm:grid-cols-2">
+          <PageShell className="grid grid-cols-1 sm:grid-cols-2">
             {/* Liked Articles Metric */}
-            <div className="p-6 sm:p-8 sm:dashed-border-r max-sm:dashed-border-b flex flex-col justify-between space-y-3">
+            <div className="py-6 sm:py-8 sm:pr-8 sm:dashed-border-r max-sm:dashed-border-b flex flex-col justify-between space-y-3">
               <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1.5">
                 <Heart className="w-3.5 h-3.5 text-primary" />
                 Liked Articles
@@ -164,7 +165,7 @@ export default async function ProfilePage() {
             </div>
 
             {/* Comments Metric */}
-            <div className="p-6 sm:p-8 flex flex-col justify-between space-y-3">
+            <div className="py-6 sm:py-8 sm:pl-8 flex flex-col justify-between space-y-3">
               <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1.5">
                 <MessageSquare className="w-3.5 h-3.5 text-primary" />
                 Comments Shared
@@ -178,7 +179,7 @@ export default async function ProfilePage() {
                 </p>
               </div>
             </div>
-          </div>
+          </PageShell>
         </section>
 
         <ProfileActivityTabs

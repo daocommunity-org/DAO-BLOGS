@@ -19,6 +19,7 @@ import { splitArticleContent } from "@/features/blogs/split-article-content";
 import { UnsavedChangesDialog, useUnsavedChanges } from "@/features/admin/unsaved-changes";
 import { toast } from "sonner";
 import { revisionHeaders } from "@/features/blogs/article-revision";
+import { PageShell } from "@/components/layout/page-shell";
 
 interface CoAuthor {
   id: string;
@@ -355,7 +356,7 @@ export function BlogEditorForm({
   return (
     <div className="flex w-full flex-col">
       <header className="sticky top-0 z-40 border-b border-border/60 bg-background/95 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-screen-2xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:px-8">
+        <PageShell className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
           <div className="flex min-w-0 flex-1 basis-full items-center gap-3 lg:basis-0">
             <Link href="/admin/blogs" className="inline-flex shrink-0 items-center gap-1.5 rounded-sm text-xs font-medium text-slate-300 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
               <ArrowLeft aria-hidden="true" className="size-4" /> All articles
@@ -412,17 +413,17 @@ export function BlogEditorForm({
               {operation === "save" ? "Saving…" : status === "published" ? "Save changes" : "Save draft"}
             </Button>
           </div>
-        </div>
+        </PageShell>
       </header>
 
       {error && !confirmation && (
-        <div className="mx-auto w-full max-w-screen-2xl px-6 pt-4 sm:px-10">
+        <PageShell className="pt-4">
           <ErrorNotice message={error} />
-        </div>
+        </PageShell>
       )}
 
       <section className="w-full dashed-border-b">
-        <div className="mx-auto flex w-full max-w-screen-2xl flex-wrap items-end justify-between gap-3 px-6 py-8 dashed-border-x sm:px-10">
+        <PageShell className="flex flex-wrap items-end justify-between gap-3 py-8">
           <div className="space-y-1.5">
             <h1 className="text-lg font-semibold tracking-tight">{initialData ? "Edit article" : "New article"}</h1>
             <p className="text-sm text-slate-300">
@@ -435,7 +436,7 @@ export function BlogEditorForm({
           <p className="text-xs text-slate-300" role="status">
             {operation ? operationText[operation] : notice || (isDirty ? "Unsaved changes" : "")}
           </p>
-        </div>
+        </PageShell>
       </section>
 
       <form
@@ -443,8 +444,8 @@ export function BlogEditorForm({
         onSubmit={(event) => { event.preventDefault(); void persist("save"); }}
         className="w-full dashed-border-b"
       >
-        <div className="mx-auto grid w-full max-w-screen-2xl dashed-border-x md:grid-cols-2">
-          <section className="min-w-0 space-y-6 p-6 max-md:dashed-border-b sm:p-10 md:dashed-border-r">
+        <PageShell className="grid md:grid-cols-2">
+          <section className="min-w-0 space-y-6 py-8 max-md:dashed-border-b sm:py-10 md:pr-8 lg:pr-10 md:dashed-border-r">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <FileText aria-hidden="true" className="size-4 text-primary" /> Article details
             </h2>
@@ -572,7 +573,7 @@ export function BlogEditorForm({
             </section>
           </section>
 
-          <section className="min-w-0 space-y-6 p-6 sm:p-10">
+          <section className="min-w-0 space-y-6 py-8 sm:py-10 md:pl-8 lg:pl-10">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-sm font-semibold">
                 <ImageIcon aria-hidden="true" className="size-4 text-primary" /> Cover media
@@ -635,12 +636,12 @@ export function BlogEditorForm({
               )}
             </dl>
           </section>
-        </div>
+        </PageShell>
       </form>
 
       {editorBase && (
         <section className="w-full dashed-border-b">
-          <div className="mx-auto w-full max-w-screen-2xl dashed-border-x px-6 py-10 sm:px-10">
+          <PageShell className="py-10">
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/60 bg-muted/10 p-5 sm:p-6">
               <div className="space-y-1">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -654,7 +655,7 @@ export function BlogEditorForm({
                 <PenLine aria-hidden="true" className="size-4" /> Open content editor
               </Link>
             </div>
-          </div>
+          </PageShell>
         </section>
       )}
 

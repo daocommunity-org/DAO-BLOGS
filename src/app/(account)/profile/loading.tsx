@@ -1,5 +1,6 @@
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { PageShell } from "@/components/layout/page-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function ProfileLoading() {
@@ -10,14 +11,14 @@ export default function ProfileLoading() {
       <main className="flex-1 w-full flex flex-col">
         {/* Top Breadcrumb Bar */}
         <section className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-4 dashed-border-x flex items-center justify-between">
+          <PageShell className="py-4 flex items-center justify-between">
             <Skeleton className="h-4 w-24" />
-          </div>
+          </PageShell>
         </section>
 
         {/* Profile Identity Hero */}
         <header className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 sm:py-14 dashed-border-x flex flex-col md:flex-row md:items-center justify-between gap-8">
+          <PageShell className="py-10 sm:py-14 flex flex-col md:flex-row md:items-center justify-between gap-8">
             <div className="flex items-start sm:items-center gap-5">
               <Skeleton className="w-16 h-16 sm:w-20 sm:h-20 rounded-full shrink-0" />
               <Skeleton className="h-7 w-44 sm:w-56" />
@@ -28,16 +29,16 @@ export default function ProfileLoading() {
               <Skeleton className="h-8 w-28 rounded-md" />
               <Skeleton className="h-8 w-24 rounded-md" />
             </div>
-          </div>
+          </PageShell>
         </header>
 
         {/* Metrics Row */}
         <section className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto dashed-border-x grid grid-cols-1 sm:grid-cols-2">
+          <PageShell className="grid grid-cols-1 sm:grid-cols-2">
             {[0, 1].map((_, i) => (
               <div
                 key={i}
-                className="p-6 sm:p-8 sm:first:dashed-border-r max-sm:first:dashed-border-b flex flex-col justify-between space-y-3"
+                className="py-6 sm:py-8 sm:first:pr-8 sm:last:pl-8 sm:first:dashed-border-r max-sm:first:dashed-border-b flex flex-col justify-between space-y-3"
               >
                 <Skeleton className="h-3.5 w-32" />
                 <div className="space-y-1.5">
@@ -46,12 +47,12 @@ export default function ProfileLoading() {
                 </div>
               </div>
             ))}
-          </div>
+          </PageShell>
         </section>
 
         {/* User Activity Tabs */}
         <section className="w-full flex-1 flex flex-col">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 sm:py-12 dashed-border-x flex-1 space-y-8">
+          <PageShell className="py-10 sm:py-12 flex-1 space-y-8">
             {/* Underline Tabs */}
             <div className="flex items-center gap-8 border-b border-border/40 pb-3">
               <Skeleton className="h-5 w-24" />
@@ -73,7 +74,7 @@ export default function ProfileLoading() {
                 </div>
               ))}
             </div>
-          </div>
+          </PageShell>
         </section>
       </main>
 

@@ -1,6 +1,7 @@
 import { getEngagementCounts } from "@/features/blogs/engagement-counts";
 import { requireAdminPage } from "@/features/auth/admin-access";
 import { Navbar } from "@/components/layout/navbar";
+import { PageShell } from "@/components/layout/page-shell";
 import Link from "next/link";
 import { BlogAnalyticsView } from "@/features/admin/blog-analytics-view";
 import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
@@ -36,7 +37,7 @@ export default async function BlogAnalyticsPage({ params }: BlogAnalyticsPagePro
       <main className="flex-1 w-full flex flex-col">
         {/* Top Navigation */}
         <section className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-4 dashed-border-x flex items-center justify-between">
+          <PageShell className="py-4 flex items-center justify-between">
             <Link
               href="/admin/blogs"
               className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -49,12 +50,12 @@ export default async function BlogAnalyticsPage({ params }: BlogAnalyticsPagePro
               <ShieldCheck className="w-3.5 h-3.5" />
               Article Analytics
             </span>
-          </div>
+          </PageShell>
         </section>
 
         {/* Header Section */}
         <header className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 sm:py-12 dashed-border-x flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <PageShell className="py-10 sm:py-12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="space-y-1.5 max-w-2xl">
               <div className="flex items-center gap-2">
                 <span
@@ -102,12 +103,12 @@ export default async function BlogAnalyticsPage({ params }: BlogAnalyticsPagePro
                 Edit Post
               </Link>
             </div>
-          </div>
+          </PageShell>
         </header>
 
         {/* Blog Analytics Feed Container */}
         <section className="w-full dashed-border-b">
-          <div className="max-w-screen-2xl w-full mx-auto px-6 sm:px-10 py-10 dashed-border-x">
+          <PageShell className="py-10">
             <BlogAnalyticsView
               blogId={String(id)}
               blogTitle={blog.title}
@@ -115,7 +116,7 @@ export default async function BlogAnalyticsPage({ params }: BlogAnalyticsPagePro
               initialLikesCount={counts.likesCount}
               initialCommentsCount={counts.commentsCount}
             />
-          </div>
+          </PageShell>
         </section>
       </main>
     </div>

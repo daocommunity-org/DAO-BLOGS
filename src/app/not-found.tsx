@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { PageShell } from "@/components/layout/page-shell";
 import styles from "./not-found-face.module.css";
 
 function NotFoundFace() {
@@ -33,7 +34,7 @@ export default function NotFound() {
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <Navbar />
       <main className="flex flex-1">
-        <section className="mx-auto flex w-full max-w-screen-2xl flex-col items-center justify-center px-6 py-12 text-center dashed-border-x sm:py-16">
+        <PageShell as="section" className="flex flex-col items-center justify-center py-12 text-center sm:py-16">
           <NotFoundFace />
           <h1 className="mt-5 text-2xl font-semibold tracking-tight sm:text-3xl">
             <span className="text-primary">404</span> · Page not found
@@ -46,7 +47,7 @@ export default function NotFound() {
             <ArrowLeft aria-hidden="true" className="size-4" />
             Back to blogs
           </Link>
-        </section>
+        </PageShell>
       </main>
       <Footer />
     </div>

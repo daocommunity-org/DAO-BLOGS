@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { PageShell } from "@/components/layout/page-shell";
 
 const SOCIAL_LINKS = [
   {
@@ -71,7 +72,7 @@ const SOCIAL_LINKS = [
 export function Footer() {
   return (
     <footer className="mt-auto w-full dashed-border-t bg-background">
-      <div className="mx-auto flex w-full max-w-screen-2xl items-center justify-between gap-2 dashed-border-x px-4 py-1 sm:px-10 sm:py-2">
+      <PageShell className="flex items-center justify-between gap-2 py-1 sm:py-2">
         <div className="flex min-w-0 items-center gap-3 lg:gap-5">
           <Link
             href="/"
@@ -104,7 +105,7 @@ export function Footer() {
             ))}
           </ul>
         </nav>
-      </div>
+      </PageShell>
     </footer>
   );
 }

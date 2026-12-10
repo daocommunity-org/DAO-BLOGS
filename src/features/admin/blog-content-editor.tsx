@@ -80,7 +80,7 @@ export function BlogContentEditor({
   return (
     <main className="flex h-dvh min-h-[32rem] flex-col bg-background">
       <header className="sticky top-0 z-20 shrink-0 border-b border-border/60 bg-background/95 backdrop-blur-sm">
-        <div className="flex items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-6 sm:py-4">
+        <div className="flex items-center justify-between gap-2 px-5 py-3 sm:gap-4 sm:px-8 sm:py-4 lg:px-10 xl:px-12">
           <div className="flex min-w-0 items-center gap-2 sm:gap-4">
             <Link href={`/admin/blogs/${blogId}/edit`} aria-label="Back to article settings" title="Back to article settings"
               className={buttonVariants({ variant: "outline", size: "icon-lg", className: "border-border/80 text-slate-200" })}>
