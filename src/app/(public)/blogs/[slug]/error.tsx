@@ -17,7 +17,7 @@ export default function BlogError({ error, reset }: BlogErrorProps) {
   }, [error]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
+    <div className="min-h-screen flex flex-col text-foreground">
       {/* Top Breadcrumb Section */}
       <section className="w-full dashed-border-b">
         <PageShell className="py-4 flex items-center justify-between">
@@ -64,8 +64,8 @@ export default function BlogError({ error, reset }: BlogErrorProps) {
       </header>
 
       {/* 2-Column Action & Diagnostic Grid */}
-      <section className="w-full dashed-border-b">
-        <PageShell className="grid grid-cols-1 md:grid-cols-2">
+      <section className="w-full flex-1 flex flex-col dashed-border-b">
+        <PageShell className="flex-1 grid grid-cols-1 md:grid-cols-2">
           {/* Left Action Box */}
           <div className="py-8 sm:py-10 md:pr-8 lg:pr-10 md:dashed-border-r max-md:dashed-border-b space-y-4">
             <div className="space-y-1">

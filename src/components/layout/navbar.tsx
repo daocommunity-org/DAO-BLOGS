@@ -12,7 +12,7 @@ interface NavbarProps {
 
 export function Navbar({ maxWidth }: NavbarProps = {}) {
   return (
-    <header className="w-full dashed-border-b">
+    <header className="w-full bg-background border-b border-border/50">
       <div className={cn(headerContainerClassName, maxWidth, "h-16 sm:h-20 flex items-center justify-between gap-4")}>
         <Link
           href="/"

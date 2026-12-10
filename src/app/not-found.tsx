@@ -31,7 +31,7 @@ function NotFoundFace() {
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
+    <div className="min-h-screen flex flex-col text-foreground">
       <Navbar />
       <main className="flex flex-1">
         <PageShell as="section" className="flex flex-col items-center justify-center py-12 text-center sm:py-16">

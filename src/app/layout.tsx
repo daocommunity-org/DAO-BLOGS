@@ -24,7 +24,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={`${montserrat.variable} h-full antialiased`}>
-      <body className={`${montserrat.className} min-h-full flex flex-col`}>
+      <body className={`${montserrat.className} min-h-full flex flex-col bg-dot-pattern`}>
         {children}
         <Toaster
           position="bottom-right"

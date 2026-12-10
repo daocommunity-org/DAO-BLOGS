@@ -31,7 +31,7 @@ export default async function BlogAnalyticsPage({ params }: BlogAnalyticsPagePro
   const countsFor = await getEngagementCounts([blog._id]);
   const counts = countsFor(blog._id);
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
+    <div className="min-h-screen flex flex-col text-foreground">
       <Navbar />
 
       <main className="flex-1 w-full flex flex-col">
@@ -107,8 +107,8 @@ export default async function BlogAnalyticsPage({ params }: BlogAnalyticsPagePro
         </header>
 
         {/* Blog Analytics Feed Container */}
-        <section className="w-full dashed-border-b">
-          <PageShell className="py-10">
+        <section className="w-full flex-1 flex flex-col dashed-border-b">
+          <PageShell className="py-10 flex-1">
             <BlogAnalyticsView
               blogId={String(id)}
               blogTitle={blog.title}

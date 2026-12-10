@@ -354,7 +354,7 @@ export function BlogEditorForm({
   const dialog = confirmation && confirmations[confirmation];
 
   return (
-    <div className="flex w-full flex-col">
+    <div className="flex flex-1 w-full flex-col">
       <header className="sticky top-0 z-40 border-b border-border/60 bg-background/95 backdrop-blur-md">
         <PageShell className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
           <div className="flex min-w-0 flex-1 basis-full items-center gap-3 lg:basis-0">
@@ -442,9 +442,9 @@ export function BlogEditorForm({
       <form
         id="article-settings" noValidate
         onSubmit={(event) => { event.preventDefault(); void persist("save"); }}
-        className="w-full dashed-border-b"
+        className={`w-full dashed-border-b ${!editorBase ? "flex-1 flex flex-col" : ""}`}
       >
-        <PageShell className="grid md:grid-cols-2">
+        <PageShell className={`grid md:grid-cols-2 ${!editorBase ? "flex-1" : ""}`}>
           <section className="min-w-0 space-y-6 py-8 max-md:dashed-border-b sm:py-10 md:pr-8 lg:pr-10 md:dashed-border-r">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <FileText aria-hidden="true" className="size-4 text-primary" /> Article details
@@ -640,8 +640,8 @@ export function BlogEditorForm({
       </form>
 
       {editorBase && (
-        <section className="w-full dashed-border-b">
-          <PageShell className="py-10">
+        <section className="w-full flex-1 flex flex-col dashed-border-b">
+          <PageShell className="py-10 flex-1">
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/60 bg-muted/10 p-5 sm:p-6">
               <div className="space-y-1">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">

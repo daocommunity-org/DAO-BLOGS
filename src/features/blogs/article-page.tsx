@@ -141,8 +141,8 @@ export function ArticlePage({ blog, preview = false }: { blog: ArticleData; prev
       </header>
 
       {/* Article Body Content with Sidebar TOC */}
-      <section className="w-full dashed-border-b">
-        <PageShell>
+      <section className={`w-full dashed-border-b ${preview ? "flex-1 flex flex-col" : ""}`}>
+        <PageShell className={preview ? "flex-1" : undefined}>
           {headings.length >= 2 ? (
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px]">
               <article className="py-8 sm:py-10 lg:pr-10 lg:dashed-border-r min-w-0">
@@ -165,8 +165,8 @@ export function ArticlePage({ blog, preview = false }: { blog: ArticleData; prev
       </section>
 
       {!preview && (
-        <section className="w-full flex-1">
-          <PageShell className="py-10 sm:py-14 space-y-10">
+        <section className="w-full flex-1 flex flex-col">
+          <PageShell className="py-10 sm:py-14 space-y-10 flex-1">
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-1">
                 <h2 className="text-base font-semibold">Enjoyed this article?</h2>

@@ -29,7 +29,7 @@ export default async function EditBlogPage({ params }: EditBlogPageProps) {
   const isPrimaryAuthor = blog.author?.id === session.user.id;
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
+    <div className="min-h-screen flex flex-col text-foreground">
       <Navbar />
       <main className="flex-1 w-full flex flex-col">
         <BlogEditorForm

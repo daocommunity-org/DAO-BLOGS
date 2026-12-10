@@ -18,7 +18,7 @@ export default function RootError({ error, reset }: RootErrorProps) {
   }, [error]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
+    <div className="min-h-screen flex flex-col text-foreground">
       {/* Top Breadcrumb Section */}
       <section className="w-full dashed-border-b">
         <PageShell className="py-4 flex items-center justify-between">
