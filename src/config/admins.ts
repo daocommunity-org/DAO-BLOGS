@@ -9,5 +9,4 @@ export const ADMIN_USER_IDS: string[] = [
   "6aa53bfae482469c59899ecd",
   "6aa5517cff6746d43ecde28c",
   "6b171272a0de57acf31df83b", // Sai Amirthesh
-  "6b199b0d35a3459bb85d6ec7",
 ];
